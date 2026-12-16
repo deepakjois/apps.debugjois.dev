@@ -11,7 +11,7 @@ fi
 
 for tool in "$@"; do
   case "$tool" in
-  gopls) package=golang.org/x/tools/gopls@v0.24.0 ;;
+  gopls) package=golang.org/x/tools/gopls@v0.25.0 ;;
   golangci-lint) package=github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 ;;
   govulncheck) package=golang.org/x/vuln/cmd/govulncheck@v1.11.0 ;;
   go-mod-upgrade) package=github.com/oligot/go-mod-upgrade@v0.13.0 ;;
