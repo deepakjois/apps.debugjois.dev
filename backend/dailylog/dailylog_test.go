@@ -89,3 +89,14 @@ func TestServiceWrapsStoreErrors(t *testing.T) {
 		t.Fatalf("write error = %v", err)
 	}
 }
+
+func TestWithoutHeadingUndoesWithHeading(t *testing.T) {
+	body := "First\n\n### 2026-04-29\n"
+	contents := WithHeading("2026-04-29", []byte(body))
+	if string(contents) != "### 2026-04-29\n"+body {
+		t.Fatalf("WithHeading = %q", contents)
+	}
+	if got := string(WithoutHeading("2026-04-29", contents)); got != body {
+		t.Fatalf("WithoutHeading = %q", got)
+	}
+}

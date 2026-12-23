@@ -37,8 +37,8 @@ func TestDailyLogWireContract(t *testing.T) {
 	newDailyLogStore = func(context.Context) (dailylog.Store, error) { return store, nil }
 	dailyLogNow = func() time.Time { return time.Date(2026, 4, 28, 22, 30, 0, 0, time.UTC) }
 	body, err := dispatchBackendEvent(context.Background(), json.RawMessage(`{"action":"post-daily-log","title":" 2026-04-29.md ","contents":"aGVs\nbG8="}`))
-	if err != nil || string(body) != `{"title":"2026-04-29.md","contents":"aGVs\nbG8="}` || store.title != "2026-04-29.md" || string(store.contents) != "hello" {
-		t.Fatalf("body=%s store=%+v err=%v", body, store, err)
+	if err != nil || string(body) != `{"title":"2026-04-29.md","contents":"aGVs\nbG8="}` || store.title != "2026-04-29.md" || string(store.contents) != "### 2026-04-29\nhello" {
+		t.Fatalf("body=%s store=%q err=%v", body, store.contents, err)
 	}
 	for _, payload := range []string{
 		`{"action":"post-daily-log","title":"2026-04-28.md","contents":"aGVsbG8="}`,
@@ -51,6 +51,8 @@ func TestDailyLogWireContract(t *testing.T) {
 	if store.saves != 1 {
 		t.Fatalf("invalid post wrote to storage: %d saves", store.saves)
 	}
+	// Reading uses the real clock, so the stored log needs today's heading.
+	store.contents = dailylog.WithHeading(time.Now().In(dailyLogLocation()).Format(time.DateOnly), []byte("hello"))
 	body, err = dispatchBackendEvent(context.Background(), json.RawMessage(`{"action":"get-daily-log"}`))
 	var got dailyLogResponse
 	if err != nil {

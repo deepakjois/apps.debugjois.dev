@@ -2,6 +2,7 @@
 package dailylog
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"time"
@@ -53,7 +54,7 @@ func (s *Service) Read(ctx context.Context) (Log, error) {
 		return Log{}, fmt.Errorf("load daily log: %w", err)
 	}
 	if !found {
-		contents = []byte(fmt.Sprintf("### %s\n", date))
+		contents = WithHeading(date, nil)
 	}
 
 	return Log{Title: title, Contents: contents}, nil
@@ -73,3 +74,17 @@ func (s *Service) today() (string, string) {
 	date := s.now().In(s.location).Format(time.DateOnly)
 	return date, date + ".md"
 }
+
+// WithHeading returns body under the "### YYYY-MM-DD" first line of date's log.
+func WithHeading(date string, body []byte) []byte {
+	return append(heading(date), body...)
+}
+
+// WithoutHeading returns contents without date's heading, the inverse of
+// WithHeading.
+func WithoutHeading(date string, contents []byte) []byte {
+	body, _ := bytes.CutPrefix(contents, heading(date))
+	return body
+}
+
+func heading(date string) []byte { return []byte("### " + date + "\n") }

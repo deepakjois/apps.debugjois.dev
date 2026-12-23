@@ -61,6 +61,8 @@ func dailyLogLocation() *time.Location {
 	return location
 }
 
+// The logger edits a log without its date heading, which these handlers
+// remove on read and write back on save.
 func handleGetDailyLog(ctx context.Context) (json.RawMessage, error) {
 	store, err := newDailyLogStore(ctx)
 	if err != nil {
@@ -70,7 +72,8 @@ func handleGetDailyLog(ctx context.Context) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(dailyLogResponse{Title: entry.Title, Contents: base64.StdEncoding.EncodeToString(entry.Contents)})
+	body := dailylog.WithoutHeading(strings.TrimSuffix(entry.Title, ".md"), entry.Contents)
+	return json.Marshal(dailyLogResponse{Title: entry.Title, Contents: base64.StdEncoding.EncodeToString(body)})
 }
 
 func handlePostDailyLog(ctx context.Context, title, encodedContents string) (json.RawMessage, error) {
@@ -79,10 +82,11 @@ func handlePostDailyLog(ctx context.Context, title, encodedContents string) (jso
 	if title != date+".md" {
 		return nil, fmt.Errorf("title must match current date %s.md", date)
 	}
-	contents, err := base64.StdEncoding.DecodeString(encodedContents)
+	body, err := base64.StdEncoding.DecodeString(encodedContents)
 	if err != nil {
 		return nil, errors.New("contents must be valid base64")
 	}
+	contents := dailylog.WithHeading(date, body)
 	store, err := newDailyLogStore(ctx)
 	if err != nil {
 		return nil, err

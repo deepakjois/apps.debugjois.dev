@@ -102,11 +102,10 @@ describe("Logger", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("hides the note's date heading and saves edits only when Save is clicked", async () => {
+  it("saves edits only when Save is clicked", async () => {
     const requests = mockServer();
     renderLogger();
     const view = await openEditor();
-    expect(view.state.doc.toString()).toBe("");
     const save = screen.getByRole("button", { name: "Save" });
     expect(screen.getByRole("heading", { name: note.title })).toBeTruthy();
     expect(save).toHaveProperty("disabled", true);
@@ -181,7 +180,7 @@ describe("Logger", () => {
     expect(requests.at(-1)).toEqual({
       url: "/api/admin/logger",
       method: "POST",
-      body: { title: note.title, contents: `${note.contents}${view.state.doc.toString()}` },
+      body: { title: note.title, contents: view.state.doc.toString() },
     });
   });
 
