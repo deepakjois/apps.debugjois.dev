@@ -2,10 +2,13 @@
 // check them directly.
 
 import { markdownLanguage } from "@codemirror/lang-markdown";
+import TurndownService from "turndown";
 
 export type PasteInput = {
   /** The clipboard's plain text. */
   text: string;
+  /** The clipboard's HTML, or "" when it has none. */
+  html: string;
   /** Whether the clipboard holds image files. */
   hasImages: boolean;
   /** The selected text being replaced. */
@@ -29,6 +32,7 @@ export type EmbedTarget =
 // Decides how to handle a paste, or returns null to paste as usual.
 export function planPaste({
   text,
+  html,
   hasImages,
   selected,
   lineBefore,
@@ -53,18 +57,77 @@ export function planPaste({
     return selected ? { kind: "inline", text } : { kind: "inline", text, titleUrl: trimmed };
   }
 
-  if (trimmed && !lineAfter.trim() && QUOTE_MARKER.test(lineBefore)) {
+  const markdown = htmlMarkdown(html);
+  const pasted = markdown ?? text;
+  if (pasted.trim() && !lineAfter.trim() && QUOTE_MARKER.test(lineBefore)) {
     // The line already starts the quote, as after Enter on a quoted line.
     const marker = `${lineBefore.trimEnd()} `;
-    return { kind: "inline", text: quoteBlock(text, marker).slice(marker.length) };
+    return { kind: "inline", text: quoteBlock(pasted, marker).slice(marker.length) };
   }
-  if (trimmed && !lineBefore.trim() && !lineAfter.trim()) {
-    return { kind: "block", text: quoteBlock(text) };
+  if (pasted.trim() && !lineBefore.trim() && !lineAfter.trim()) {
+    return { kind: "block", text: quoteBlock(pasted) };
   }
-  return null;
+  return markdown ? { kind: "inline", text: markdown } : null;
 }
 
 const QUOTE_MARKER = /^[ \t]*(?:>[ \t]?)+$/;
+
+// Only these elements carry something the plain text loses. Copies from
+// editors such as VS Code are HTML too, but only styled lines, and their plain
+// text keeps the indentation that HTML conversion would collapse.
+const FORMATTED = /<(?:a|b|strong|i|em|ul|ol|blockquote)\b/i;
+
+const turndown = new TurndownService({ bulletListMarker: "-", emDelimiter: "*", br: "\\" });
+turndown.remove(["script", "style"]);
+// Paragraphs, links, bold, italics, lists and quotes convert. Everything else,
+// such as headings, code, images and tables, keeps only its text.
+turndown.addRule("plainBlock", {
+  filter: ["h1", "h2", "h3", "h4", "h5", "h6", "pre", "tr"],
+  replacement: (content) => `\n\n${content}\n\n`,
+});
+turndown.addRule("plainInline", {
+  filter: ["td", "th"],
+  replacement: (content) => `${content} `,
+});
+turndown.addRule("dropped", { filter: ["img", "hr"], replacement: () => "" });
+// Code text skips Markdown escaping, which it needs once it is plain text.
+turndown.addRule("code", { filter: ["code"], replacement: (content) => turndown.escape(content) });
+turndown.addRule("link", {
+  filter: (node) => node.nodeName === "A",
+  replacement(content, node) {
+    const href = (node as HTMLElement).getAttribute("href")?.trim() ?? "";
+    return parseHttpUrl(href) && content.trim() ? markdownLink(content, href) : content;
+  },
+});
+turndown.addRule("strong", {
+  filter: ["strong", "b"],
+  replacement(content, node) {
+    // Google Docs wraps the whole copy in <b style="font-weight:normal">.
+    const normal = /font-weight:\s*(?:normal|[1-5]00)\b/.test(
+      (node as HTMLElement).getAttribute("style") ?? "",
+    );
+    return normal || !content.trim() ? content : `**${content}**`;
+  },
+});
+turndown.addRule("listItem", {
+  filter: "li",
+  replacement(content, node) {
+    const list = node.parentNode as HTMLElement | null;
+    const start = Number(list?.getAttribute("start") ?? 1) || 1;
+    const index = list ? Array.prototype.indexOf.call(list.children, node) : 0;
+    const prefix = list?.nodeName === "OL" ? `${start + index}. ` : "- ";
+    const body = content.replace(/^\n+/, "").replace(/\n+$/, content.endsWith("\n\n") ? "\n" : "");
+    const indented = body.replace(/\n(?=[^\n])/g, `\n${" ".repeat(prefix.length)}`);
+    return `${prefix}${indented}${node.nextSibling ? "\n" : ""}`;
+  },
+});
+
+// The clipboard's HTML as Markdown, or null when its plain text says as much.
+export function htmlMarkdown(html: string): string | null {
+  if (!FORMATTED.test(html)) return null;
+  const markdown = turndown.turndown(html).replace(/[ \t]+$/gm, "");
+  return markdown.trim() ? markdown : null;
+}
 
 export function parseHttpUrl(text: string): URL | null {
   if (!text || /\s/.test(text)) return null;

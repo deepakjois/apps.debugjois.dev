@@ -42,6 +42,7 @@ function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boo
     .filter((file) => file !== null);
   const plan = planPaste({
     text: data.getData("text/plain"),
+    html: data.getData("text/html"),
     hasImages: images.length > 0,
     selected: state.sliceDoc(from, to),
     lineBefore: state.sliceDoc(state.doc.lineAt(from).from, from),

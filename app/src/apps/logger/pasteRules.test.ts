@@ -3,6 +3,7 @@ import { test } from "vitest";
 import {
   asBlock,
   embedTarget,
+  htmlMarkdown,
   markdownLink,
   planPaste,
   quoteBlock,
@@ -10,7 +11,15 @@ import {
 } from "./pasteRules";
 
 const plan = (text: string, options: Partial<PasteInput> = {}) =>
-  planPaste({ text, hasImages: false, selected: "", lineBefore: "", lineAfter: "", ...options });
+  planPaste({
+    text,
+    html: "",
+    hasImages: false,
+    selected: "",
+    lineBefore: "",
+    lineAfter: "",
+    ...options,
+  });
 const target = (url: string) => embedTarget(new URL(url));
 const video = (id: string, start = 0, vertical = false) => ({
   kind: "youtube",
@@ -144,6 +153,70 @@ test("only lines that run on into the same paragraph get a line break", () => {
       "> ---",
     ].join("\n"),
   );
+});
+
+test("copied HTML keeps its paragraphs, links, bold, italics, lists and quotes", () => {
+  const html = [
+    `<meta charset="utf-8"><p>The <a href="https://w.org/Cat_(animal)">cat</a> is <b>small</b>`,
+    ` and <i>tame</i>. See <a href="#cite">[1]</a>, <a href="javascript:x()">this</a>.</p>`,
+    `<p>Second   para<br>with *stars*</p>`,
+    `<ul><li>one</li><li>two<ul><li>nested</li></ul></li></ul>`,
+    `<ol start="3"><li><p>three</p><p>more</p></li><li>four</li></ol>`,
+    `<blockquote><p>quoted</p><blockquote>deeper</blockquote></blockquote>`,
+  ].join("");
+  assert.deepEqual(plan("plain text", { html }), {
+    kind: "block",
+    text: [
+      "> The [cat](https://w.org/Cat_(animal)) is **small** and *tame*. See \\[1\\], this.",
+      ">",
+      "> Second para\\",
+      "> with \\*stars\\*",
+      ">",
+      "> - one",
+      "> - two",
+      ">   - nested",
+      ">",
+      "> 3. three",
+      ">",
+      ">    more",
+      ">",
+      "> 4. four",
+      ">",
+      "> > quoted",
+      "> >",
+      "> > > deeper",
+    ].join("\n"),
+  });
+  // Mid-line it goes in as is.
+  assert.deepEqual(plan("cat", { html: `<a href="https://w.org/">cat</a>`, lineBefore: "A " }), {
+    kind: "inline",
+    text: "[cat](https://w.org/)",
+  });
+});
+
+test("copied headings, code, images and tables keep only their text", () => {
+  const html = [
+    `<b style="font-weight:normal;" id="docs-internal-guid-1">`,
+    `<h2>A <a href="https://w.org/">heading</a></h2><p>Use <code>*ptr</code></p>`,
+    `<pre><code>a  b\n  c</code></pre><img src="https://w.org/x.png"><hr>`,
+    `<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td><em>2</em></td></tr></table></b>`,
+  ].join("");
+  assert.equal(
+    htmlMarkdown(html),
+    "A [heading](https://w.org/)\n\nUse \\*ptr\n\na  b\n  c\n\nA B\n\n1 *2*",
+  );
+});
+
+test("copies whose HTML adds nothing, and links, paste their plain text", () => {
+  const code = "if (x) {\n    y();\n}";
+  const vscode = `<div><div><span>if</span> (x) {</div><div><span>    y();</span></div><div>}</div></div>`;
+  assert.equal(htmlMarkdown(vscode), null);
+  assert.deepEqual(plan(code, { html: vscode }), { kind: "block", text: quoteBlock(code) });
+  const url = "https://x.com/jack/status/20";
+  assert.deepEqual(plan(url, { html: `<a href="${url}">${url}</a>` }), {
+    kind: "block",
+    text: `![](${url})`,
+  });
 });
 
 test("images win over a URL, but not over real text", () => {
