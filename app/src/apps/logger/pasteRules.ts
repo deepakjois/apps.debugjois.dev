@@ -74,13 +74,17 @@ const QUOTE_MARKER = /^[ \t]*(?:>[ \t]?)+$/;
 
 // Only these elements carry something the plain text loses. Copies from
 // editors such as VS Code are HTML too, but only styled lines, and their plain
-// text keeps the indentation that HTML conversion would collapse.
+// text keeps the indentation that HTML conversion would collapse. <code> counts
+// only outside a code block, whose plain text is exact.
 const FORMATTED = /<(?:a|b|strong|i|em|ul|ol|blockquote)\b/i;
+const CODE_BLOCK = /<pre\b/i;
+const INLINE_CODE = /<code\b/i;
 
 const turndown = new TurndownService({ bulletListMarker: "-", emDelimiter: "*", br: "\\" });
 turndown.remove(["script", "style"]);
-// Paragraphs, links, bold, italics, lists and quotes convert. Everything else,
-// such as headings, code, images and tables, keeps only its text.
+// Paragraphs, links, bold, italics, inline code, lists and quotes convert.
+// Everything else, such as headings, code blocks, images and tables, keeps
+// only its text.
 turndown.addRule("plainBlock", {
   filter: ["h1", "h2", "h3", "h4", "h5", "h6", "pre", "tr"],
   replacement: (content) => `\n\n${content}\n\n`,
@@ -91,7 +95,10 @@ turndown.addRule("plainInline", {
 });
 turndown.addRule("dropped", { filter: ["img", "hr"], replacement: () => "" });
 // Code text skips Markdown escaping, which it needs once it is plain text.
-turndown.addRule("code", { filter: ["code"], replacement: (content) => turndown.escape(content) });
+turndown.addRule("codeBlock", {
+  filter: (node) => node.nodeName === "CODE" && node.parentNode?.nodeName === "PRE",
+  replacement: (content) => turndown.escape(content),
+});
 turndown.addRule("link", {
   filter: (node) => node.nodeName === "A",
   replacement(content, node) {
@@ -124,7 +131,7 @@ turndown.addRule("listItem", {
 
 // The clipboard's HTML as Markdown, or null when its plain text says as much.
 export function htmlMarkdown(html: string): string | null {
-  if (!FORMATTED.test(html)) return null;
+  if (!FORMATTED.test(html) && (CODE_BLOCK.test(html) || !INLINE_CODE.test(html))) return null;
   const markdown = turndown.turndown(html).replace(/[ \t]+$/gm, "");
   return markdown.trim() ? markdown : null;
 }

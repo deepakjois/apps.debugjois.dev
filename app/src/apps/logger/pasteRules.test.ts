@@ -194,16 +194,16 @@ test("copied HTML keeps its paragraphs, links, bold, italics, lists and quotes",
   });
 });
 
-test("copied headings, code, images and tables keep only their text", () => {
+test("copied headings, code blocks, images and tables keep only their text", () => {
   const html = [
     `<b style="font-weight:normal;" id="docs-internal-guid-1">`,
-    `<h2>A <a href="https://w.org/">heading</a></h2><p>Use <code>*ptr</code></p>`,
-    `<pre><code>a  b\n  c</code></pre><img src="https://w.org/x.png"><hr>`,
+    `<h2>A <a href="https://w.org/">heading</a></h2><p>Use <code>*ptr</code> or <code>a\`b</code></p>`,
+    `<pre><code>*a  b\n  c</code></pre><img src="https://w.org/x.png"><hr>`,
     `<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td><em>2</em></td></tr></table></b>`,
   ].join("");
   assert.equal(
     htmlMarkdown(html),
-    "A [heading](https://w.org/)\n\nUse \\*ptr\n\na  b\n  c\n\nA B\n\n1 *2*",
+    "A [heading](https://w.org/)\n\nUse `*ptr` or ``a`b``\n\n\\*a  b\n  c\n\nA B\n\n1 *2*",
   );
 });
 
@@ -211,6 +211,8 @@ test("copies whose HTML adds nothing, and links, paste their plain text", () => 
   const code = "if (x) {\n    y();\n}";
   const vscode = `<div><div><span>if</span> (x) {</div><div><span>    y();</span></div><div>}</div></div>`;
   assert.equal(htmlMarkdown(vscode), null);
+  assert.equal(htmlMarkdown("<pre><code>let __x = 1;</code></pre>"), null);
+  assert.equal(htmlMarkdown("<p>Run <code>npm ci</code></p>"), "Run `npm ci`");
   assert.deepEqual(plan(code, { html: vscode }), { kind: "block", text: quoteBlock(code) });
   const url = "https://x.com/jack/status/20";
   assert.deepEqual(plan(url, { html: `<a href="${url}">${url}</a>` }), {
