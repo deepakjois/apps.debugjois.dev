@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { StateEffect, StateField, type EditorState } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { requestJSON } from "#/core/http";
 import type { LoggerLinkPreview } from "./contract";
 import { embeds } from "./embeds";
@@ -70,15 +70,63 @@ function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boo
     scrollIntoView: true,
     userEvent: "input.paste",
   });
-  if (plan.kind === "inline" && !selected.trim()) fillLinkTitle(view, insert);
+  if (plan.kind === "inline" && !selected.trim()) fillLinkTitle(view, from, insert);
   return true;
 }
 
-// Fills the empty text of a pasted [](url) with the page's title, unless the
-// link was edited or removed in the meantime.
-function fillLinkTitle(view: EditorView, link: string) {
+// Shows "..." inside a pasted [](url) while its title loads. It is a widget,
+// not text, so a Save in the meantime stores [](url) and no placeholder.
+class LoadingTitle extends WidgetType {
+  toDOM() {
+    const dots = document.createElement("span");
+    dots.className = "cm-link-loading";
+    dots.textContent = "...";
+    return dots;
+  }
+}
+
+const showLoading = StateEffect.define<{ marker: Decoration; at: number }>();
+const hideLoading = StateEffect.define<Decoration>();
+
+const loadingTitles = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(markers, tr) {
+    markers = markers.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(showLoading)) {
+        markers = markers.update({ add: [effect.value.marker.range(effect.value.at)] });
+      }
+      if (effect.is(hideLoading)) {
+        markers = markers.update({ filter: (_from, _to, marker) => marker !== effect.value });
+      }
+    }
+    return markers;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+// Fills the empty text of the [](url) pasted at `from` with the page's title,
+// unless the link was edited or removed in the meantime.
+function fillLinkTitle(view: EditorView, from: number, link: string) {
   const url = /^\[\]\((.*)\)$/.exec(link)?.[1]?.replace(/^<(.*)>$/, "$1");
   if (!url) return;
+  const marker = Decoration.widget({ widget: new LoadingTitle() });
+  view.dispatch({ effects: showLoading.of({ marker, at: from + 1 }) });
+
+  const finish = (title: string) => {
+    let at = -1;
+    for (const cursor = view.state.field(loadingTitles).iter(); cursor.value; cursor.next()) {
+      if (cursor.value === marker) at = cursor.from - 1;
+    }
+    const intact = at >= 0 && view.state.sliceDoc(at, at + link.length) === link;
+    view.dispatch({
+      changes:
+        title && intact
+          ? { from: at, to: at + link.length, insert: markdownLink(title, url) }
+          : undefined,
+      effects: hideLoading.of(marker),
+    });
+  };
   void requestJSON<LoggerLinkPreview>(
     "/api/admin/logger/link-preview",
     {
@@ -87,15 +135,10 @@ function fillLinkTitle(view: EditorView, link: string) {
       body: JSON.stringify({ url }),
     },
     "Could not fetch the link title",
-  )
-    .then(({ title }) => {
-      const at = view.state.doc.toString().indexOf(link);
-      if (!title.trim() || at === -1) return;
-      view.dispatch({
-        changes: { from: at, to: at + link.length, insert: markdownLink(title.trim(), url) },
-      });
-    })
-    .catch(() => undefined);
+  ).then(
+    ({ title }) => finish(title.trim()),
+    () => finish(""),
+  );
 }
 
 // `date` is the note's date, which names the images pasted into it.
@@ -109,5 +152,6 @@ export const pasteHandling = (date: string) => [
     },
     paste: (event, view) => handlePaste(event, view, date),
   }),
+  loadingTitles,
   embeds,
 ];

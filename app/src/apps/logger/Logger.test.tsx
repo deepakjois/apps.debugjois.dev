@@ -42,7 +42,7 @@ function renderLogger(email: string | null = "admin@example.com") {
 }
 
 // Answers the logger's requests the way the server does, and records them.
-function mockServer(contents = note.contents, uploadFailures = 0) {
+function mockServer(contents = note.contents, uploadFailures = 0, linkTitle?: Promise<string>) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -58,6 +58,8 @@ function mockServer(contents = note.contents, uploadFailures = 0) {
     if (url.endsWith("/upload-url")) return Response.json({ url: "https://s3.test/upload" });
     if (url === "https://s3.test/upload") return new Response(null, { status: 200 });
     if (url.startsWith("/api/admin/logger/images/")) return Response.json({ name: "saved" });
+    if (url === "/api/admin/logger/link-preview" && linkTitle)
+      return Response.json({ title: await linkTitle });
     return new Response(null, { status: 404 });
   });
   return requests;
@@ -77,6 +79,14 @@ async function clickSave() {
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
   );
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
+}
+
+function pasteText(view: EditorView, text: string) {
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", {
+    value: { items: [], getData: (type: string) => (type === "text/plain" ? text : "") },
+  });
+  view.contentDOM.dispatchEvent(paste);
 }
 
 function pasteFiles(view: EditorView, files: File[]) {
@@ -203,6 +213,36 @@ describe("Logger", () => {
     await clickSave();
     await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
     expect(requests.filter((request) => request.url.endsWith("/upload-url"))).toHaveLength(2);
+  });
+
+  it("shows ... while a pasted link's title loads, without saving it", async () => {
+    let sendTitle = (_title: string) => {};
+    const requests = mockServer("", 0, new Promise((resolve) => (sendTitle = resolve)));
+    renderLogger();
+    const view = await openEditor();
+    pasteText(view, "https://example.com/a");
+    view.dispatch(view.state.replaceSelection(" "));
+    pasteText(view, "https://example.com/a");
+
+    expect(view.state.doc.toString()).toBe("[](https://example.com/a) [](https://example.com/a)");
+    expect(view.contentDOM.textContent).toBe(
+      "[...](https://example.com/a) [...](https://example.com/a)",
+    );
+    await clickSave();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
+    expect(requests.at(-1)?.body).toEqual({
+      title: note.title,
+      contents: "[](https://example.com/a) [](https://example.com/a)",
+    });
+
+    view.dispatch({ changes: { from: 0, insert: "See " } });
+    sendTitle(" Example [A] ");
+    await waitFor(() =>
+      expect(view.state.doc.toString()).toBe(
+        "See [Example \\[A\\]](https://example.com/a) [Example \\[A\\]](https://example.com/a)",
+      ),
+    );
+    expect(document.querySelector(".cm-link-loading")).toBeNull();
   });
 
   it("shows ![[name]] images from the server, but not inside code or for notes", async () => {
