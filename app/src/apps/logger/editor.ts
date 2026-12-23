@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
-import { RangeSetBuilder, Transaction } from "@codemirror/state";
+import { RangeSetBuilder } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -11,9 +11,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import type { LoggerNote } from "./contract";
 import { uploadWaitingImages } from "./images";
-import { createNoteSync, withDraft } from "./noteSync";
 import { pasteHandling } from "./paste";
 
 // Class names only; styles.css holds the colors.
@@ -75,20 +73,13 @@ function headingDecorations(view: EditorView): DecorationSet {
   return builder.finish();
 }
 
-// Opens the note in a full-page editor inside `parent`, and returns a function
-// that closes it.
-export function createLoggerEditor(parent: HTMLElement, note: LoggerNote): () => void {
-  const contents = withDraft(note);
-  const sync = createNoteSync(note, {
-    contents,
-    replace: (text) =>
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: text },
-        annotations: Transaction.addToHistory.of(false),
-      }),
-    onSaved: () => void uploadWaitingImages(),
-  });
-
+// Opens an editor on `contents` inside `parent`, calls `onChange` with the
+// text after every edit, and returns a function that closes it.
+export function createLoggerEditor(
+  parent: HTMLElement,
+  contents: string,
+  onChange: (contents: string) => void,
+): () => void {
   const view = new EditorView({
     parent,
     doc: contents,
@@ -107,18 +98,15 @@ export function createLoggerEditor(parent: HTMLElement, note: LoggerNote): () =>
         autocapitalize: "sentences",
       }),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged) sync.changed(update.state.doc.toString());
+        if (update.docChanged) onChange(update.state.doc.toString());
       }),
     ],
   });
 
-  // Asks the browser not to clear waiting images and drafts when it frees up storage.
+  // Asks the browser not to clear images waiting to upload when it frees up storage.
   void navigator.storage?.persist?.();
   void uploadWaitingImages();
   view.focus();
 
-  return () => {
-    sync.destroy();
-    view.destroy();
-  };
+  return () => view.destroy();
 }

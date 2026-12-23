@@ -2,8 +2,8 @@
 
 import { EditorView } from "@codemirror/view";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Logger } from "./Logger";
 
 const note = { title: "2026-12-22.md", contents: "### 2026-12-22\n" };
@@ -23,8 +23,6 @@ beforeAll(() => {
   });
   Object.assign(URL, { createObjectURL: () => "blob:pasted", revokeObjectURL: () => {} });
 });
-
-beforeEach(() => localStorage.clear());
 
 afterEach(() => {
   cleanup();
@@ -84,48 +82,62 @@ describe("Logger", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("saves edits to Drive once typing pauses, keeping a draft until then", async () => {
+  it("saves edits only when Save is clicked", async () => {
     const requests = mockServer();
     renderLogger();
     const view = await openEditor();
-    expect(view.state.doc.toString()).toBe(note.contents);
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(screen.getByRole("heading", { name: note.title })).toBeTruthy();
+    expect(save).toHaveProperty("disabled", true);
 
     view.dispatch({ changes: { from: view.state.doc.length, insert: "Hello" } });
-    view.dispatch({ changes: { from: view.state.doc.length, insert: " world" } });
-    expect(JSON.parse(localStorage.getItem("logger:draft")!)).toEqual({
-      title: note.title,
-      contents: `${note.contents}Hello world`,
-    });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+    expect(save).toHaveProperty("disabled", false);
 
-    await waitFor(() => expect(localStorage.getItem("logger:draft")).toBeNull(), {
-      timeout: 3000,
-    });
-    const saves = requests.filter((request) => request.method === "POST");
-    expect(saves).toEqual([
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
+    expect(requests.filter((request) => request.method === "POST")).toEqual([
       {
         url: "/api/admin/logger",
         method: "POST",
-        body: { title: note.title, contents: `${note.contents}Hello world` },
+        body: { title: note.title, contents: `${note.contents}Hello` },
       },
     ]);
+    expect(screen.getByRole("button", { name: "Saved" })).toHaveProperty("disabled", true);
   });
 
-  it("reopens an unsaved draft of today's note and saves it", async () => {
-    localStorage.setItem(
-      "logger:draft",
-      JSON.stringify({ title: note.title, contents: `${note.contents}unsaved` }),
-    );
-    const requests = mockServer();
+  it("shows a failed save and a failed image upload in the save bar", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === "/api/admin/logger" && !init?.method) return Response.json(note);
+      return Response.json({ message: "Drive is unavailable." }, { status: 503 });
+    });
     renderLogger();
     const view = await openEditor();
 
-    expect(view.state.doc.toString()).toBe(`${note.contents}unsaved`);
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "Hello" } });
     await waitFor(() =>
-      expect(requests).toContainEqual({
-        url: "/api/admin/logger",
-        method: "POST",
-        body: { title: note.title, contents: `${note.contents}unsaved` },
-      }),
+      expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Drive is unavailable.")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Save" }).className).toContain("is-error");
+
+    cleanup();
+    renderLogger();
+    const editor = await openEditor();
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    const file = new File(["x"], "image.png", { type: "image/png" });
+    Object.defineProperty(paste, "clipboardData", {
+      value: {
+        items: [{ kind: "file", type: file.type, getAsFile: () => file }],
+        getData: () => "",
+      },
+    });
+    editor.contentDOM.dispatchEvent(paste);
+    await waitFor(() =>
+      expect(screen.getByText("An image not saved yet. Saving retries.")).toBeTruthy(),
     );
   });
 

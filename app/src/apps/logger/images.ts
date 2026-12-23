@@ -4,12 +4,12 @@
 // connection loses it, and the editor shows the pasted file itself.
 import { requestJSON } from "#/core/http";
 import { loggerImageURL, type LoggerImageUpload, type LoggerImageUploadRequest } from "./contract";
-import { reportSaved } from "./status";
 
 const STORE = "waiting-images";
 const pasted = new Map<string, Blob>();
 const uploading = new Set<string>();
 const failed = new Set<string>();
+const failureListeners = new Set<(count: number) => void>();
 let database: Promise<IDBDatabase> | undefined;
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -37,6 +37,13 @@ async function withStore<T>(
     transaction.onerror = transaction.onabort = () =>
       reject(transaction.error ?? new Error("IndexedDB transaction failed"));
   });
+}
+
+// Calls `listener` with the number of images that failed to save, after each
+// attempt, and returns a function that stops.
+export function onImageFailures(listener: (count: number) => void): () => void {
+  failureListeners.add(listener);
+  return () => failureListeners.delete(listener);
 }
 
 // Obsidian's name for a pasted image, such as "Pasted image 20261222093015.png",
@@ -128,6 +135,6 @@ async function upload(name: string, blob: Blob) {
     failed.add(name);
   } finally {
     uploading.delete(name);
-    reportSaved("image", failed.size === 0);
+    for (const listener of failureListeners) listener(failed.size);
   }
 }

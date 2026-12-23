@@ -21,6 +21,8 @@
   /* The inset sits outside the scroller, so text never scrolls under the status bar. */
   position: fixed;
   inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top);
   background: var(--bg);
@@ -33,6 +35,92 @@
 
 .logger .cm-editor {
   height: 100%;
+}
+
+/* Save bar: the note's date, then save errors and Save. */
+.logger-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  padding: 0 calc(env(safe-area-inset-right) + 20px) 0 calc(env(safe-area-inset-left) + 20px);
+  border-bottom: 1px solid rgb(108 95 154 / 0.35);
+  font-size: 14px;
+}
+
+.logger-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--mark);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logger-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.logger-save-message {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logger-save-button {
+  flex: 0 0 auto;
+  min-width: 80px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--mark);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.logger-save-button:hover:not(:disabled) {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.logger-save-button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.logger-save-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.logger-save-button.is-saved {
+  border-color: var(--mint);
+  color: var(--mint);
+  opacity: 1;
+}
+
+.logger-save-button.is-error {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.logger-editor {
+  min-height: 0;
 }
 
 .logger .cm-editor.cm-focused {
@@ -51,7 +139,7 @@
   width: 100%;
   max-width: 760px;
   margin: 0 auto;
-  padding: calc(var(--row) * 2) calc(env(safe-area-inset-right) + 24px) 40vh
+  padding: var(--row) calc(env(safe-area-inset-right) + 24px) 40vh
     calc(env(safe-area-inset-left) + 24px);
   caret-color: var(--cyan);
 }
@@ -201,6 +289,11 @@
   .logger .cm-content {
     padding: var(--row) calc(env(safe-area-inset-right) + 16px) 40vh
       calc(env(safe-area-inset-left) + 16px);
+  }
+
+  .logger-toolbar {
+    gap: 12px;
+    padding: 0 calc(env(safe-area-inset-right) + 16px) 0 calc(env(safe-area-inset-left) + 16px);
   }
 }
 
