@@ -1,6 +1,8 @@
 // What a paste turns into. Plain functions with no editor or DOM, so tests can
 // check them directly.
 
+import { markdownLanguage } from "@codemirror/lang-markdown";
+
 export type PasteInput = {
   /** The clipboard's plain text. */
   text: string;
@@ -17,7 +19,8 @@ export type PasteInput = {
 export type PastePlan =
   | { kind: "images" }
   | { kind: "block"; text: string }
-  | { kind: "inline"; text: string };
+  /** `titleUrl` is set for a link with empty text, whose page title can fill it. */
+  | { kind: "inline"; text: string; titleUrl?: string };
 
 export type EmbedTarget =
   | { kind: "youtube"; id: string; start: number; vertical: boolean }
@@ -46,7 +49,8 @@ export function planPaste({
     if (!selected.trim() && !lineBefore.trim() && !lineAfter.trim() && embedTarget(url)) {
       return { kind: "block", text: `![](${linkDestination(trimmed)})` };
     }
-    return { kind: "inline", text: markdownLink(selected, trimmed) };
+    const text = markdownLink(selected, trimmed);
+    return selected ? { kind: "inline", text } : { kind: "inline", text, titleUrl: trimmed };
   }
 
   if (trimmed && !lineAfter.trim() && QUOTE_MARKER.test(lineBefore)) {
@@ -126,12 +130,35 @@ function linkDestination(url: string): string {
 // the paragraphs stay in one quote; blank lines at the start and end are
 // dropped.
 export function quoteBlock(text: string, marker = "> "): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, "")
+  const lines = text.replace(/\r\n?/g, "\n").replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, "");
+  return keepLineBreaks(lines)
     .split("\n")
     .map((line) => (line.trim() ? `${marker}${line}` : marker.trimEnd()))
     .join("\n");
+}
+
+// Inside these, a backslash before a line break is a literal backslash.
+const NO_HARD_BREAK = new Set(["HardBreak", "InlineCode", "HTMLTag", "Comment", "URL", "Autolink"]);
+
+// Ends every line that runs on into the same paragraph with `\`, Markdown's
+// line break, since a single line break in copied text is meant as one. The
+// last line of a paragraph, list item, heading or code block keeps its end,
+// where a `\` would show as is.
+function keepLineBreaks(text: string): string {
+  const tree = markdownLanguage.parser.parse(text);
+  let result = "";
+  let last = 0;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) {
+    for (let node = tree.resolveInner(at, 1); node.parent; node = node.parent) {
+      if (NO_HARD_BREAK.has(node.name)) break;
+      if (node.name === "Paragraph" && at < node.to) {
+        result += `${text.slice(last, at)}\\`;
+        last = at;
+        break;
+      }
+    }
+  }
+  return result + text.slice(last);
 }
 
 // The text to insert so `block` stands alone, with a blank line between it

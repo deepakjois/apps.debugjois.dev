@@ -53,18 +53,23 @@ test("a video or post on its own line becomes ![](url), as pasted", () => {
     text: "![](https://x.com/jack/status/20)",
   });
   // Mid-line, or over a selection, it is a link.
-  assert.deepEqual(plan(url, { lineBefore: "Watch " }), { kind: "inline", text: `[](${url})` });
+  assert.deepEqual(plan(url, { lineBefore: "Watch " }), {
+    kind: "inline",
+    text: `[](${url})`,
+    titleUrl: url,
+  });
   assert.deepEqual(plan(url, { selected: "this" }), { kind: "inline", text: `[this](${url})` });
 });
 
-test("a selection becomes the link text; without one the text stays empty", () => {
+test("a selection becomes the link text; without one the page title fills it", () => {
   assert.deepEqual(plan("https://example.com", { selected: " the docs " }), {
     kind: "inline",
     text: " [the docs](https://example.com) ",
   });
-  assert.deepEqual(plan(" https://example.com\n"), {
+  assert.deepEqual(plan(" https://w.org/a)b\n"), {
     kind: "inline",
-    text: "[](https://example.com)",
+    text: "[](<https://w.org/a)b>)",
+    titleUrl: "https://w.org/a)b",
   });
   assert.equal(plan("https://example.com", { selected: "one\n\ntwo" }), null);
 });
@@ -82,10 +87,10 @@ test("only http and https count as links", () => {
   assert.equal(plan("https://example.com and more", { lineBefore: "x" }), null);
 });
 
-test("text pasted on an empty line is quoted, line by line, as is", () => {
+test("text pasted on an empty line is quoted, line by line, keeping its line breaks", () => {
   assert.deepEqual(plan("\n\nFirst line\n  second, indented\r\n\r\nNew paragraph\n\n"), {
     kind: "block",
-    text: "> First line\n>   second, indented\n>\n> New paragraph",
+    text: "> First line\\\n>   second, indented\n>\n> New paragraph",
   });
   assert.equal(plan("words", { lineBefore: "Some " }), null);
   assert.equal(plan("words", { lineAfter: " after" }), null);
@@ -94,13 +99,51 @@ test("text pasted on an empty line is quoted, line by line, as is", () => {
   // After a quote marker already on the line, the rest of the lines join the quote.
   assert.deepEqual(plan("One\nTwo\n\nThree", { lineBefore: "> " }), {
     kind: "inline",
-    text: "One\n> Two\n>\n> Three",
+    text: "One\\\n> Two\n>\n> Three",
   });
   assert.deepEqual(plan("One\nTwo", { lineBefore: "  >>" }), {
     kind: "inline",
-    text: "One\n  >> Two",
+    text: "One\\\n  >> Two",
   });
   assert.equal(plan("One\nTwo", { lineBefore: "> ", lineAfter: " rest" }), null);
+});
+
+test("only lines that run on into the same paragraph get a line break", () => {
+  const pasted = [
+    "# Heading",
+    "- item",
+    "- item that",
+    "wraps",
+    "",
+    "Ends in a break\\",
+    "two spaces  ",
+    "`code that",
+    "wraps` here",
+    "```",
+    "fenced",
+    "```",
+    "Title",
+    "---",
+  ].join("\n");
+  assert.equal(
+    quoteBlock(pasted),
+    [
+      "> # Heading",
+      "> - item",
+      "> - item that\\",
+      "> wraps",
+      ">",
+      "> Ends in a break\\",
+      "> two spaces  ",
+      "> `code that",
+      "> wraps` here",
+      "> ```",
+      "> fenced",
+      "> ```",
+      "> Title",
+      "> ---",
+    ].join("\n"),
+  );
 });
 
 test("images win over a URL, but not over real text", () => {

@@ -40,26 +40,16 @@ function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boo
     .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
     .map((item) => item.getAsFile())
     .filter((file) => file !== null);
-  const selected = state.sliceDoc(from, to);
   const plan = planPaste({
     text: data.getData("text/plain"),
     hasImages: images.length > 0,
-    selected,
+    selected: state.sliceDoc(from, to),
     lineBefore: state.sliceDoc(state.doc.lineAt(from).from, from),
     lineAfter: state.sliceDoc(to, state.doc.lineAt(to).to),
   });
   if (!plan) return false;
 
-  let text: string;
-  if (plan.kind === "images") {
-    const note = state.doc.toString();
-    const embeds: string[] = [];
-    // Each name must differ from the ones before it in the same paste.
-    for (const image of images) embeds.push(attachImage(image, date, note + embeds.join("")));
-    text = embeds.join("\n\n");
-  } else {
-    text = plan.text;
-  }
+  const text = plan.kind === "images" ? imageEmbeds(images, date, state.doc.toString()) : plan.text;
   const insert =
     plan.kind === "inline" ? text : asBlock(state.sliceDoc(0, from), state.sliceDoc(to), text);
 
@@ -70,8 +60,15 @@ function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boo
     scrollIntoView: true,
     userEvent: "input.paste",
   });
-  if (plan.kind === "inline" && !selected.trim()) fillLinkTitle(view, from, insert);
+  if (plan.kind === "inline" && plan.titleUrl) fillLinkTitle(view, from, insert, plan.titleUrl);
   return true;
+}
+
+// ![[name]] for each image, each name unlike any in the note or this paste.
+function imageEmbeds(images: File[], date: string, note: string): string {
+  const embeds: string[] = [];
+  for (const image of images) embeds.push(attachImage(image, date, note + embeds.join("")));
+  return embeds.join("\n\n");
 }
 
 // Shows "..." inside a pasted [](url) while its title loads. It is a widget,
@@ -107,9 +104,7 @@ const loadingTitles = StateField.define<DecorationSet>({
 
 // Fills the empty text of the [](url) pasted at `from` with the page's title,
 // unless the link was edited or removed in the meantime.
-function fillLinkTitle(view: EditorView, from: number, link: string) {
-  const url = /^\[\]\((.*)\)$/.exec(link)?.[1]?.replace(/^<(.*)>$/, "$1");
-  if (!url) return;
+function fillLinkTitle(view: EditorView, from: number, link: string, url: string) {
   const marker = Decoration.widget({ widget: new LoadingTitle() });
   view.dispatch({ effects: showLoading.of({ marker, at: from + 1 }) });
 
