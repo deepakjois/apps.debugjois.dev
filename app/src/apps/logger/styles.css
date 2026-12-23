@@ -6,6 +6,14 @@
  * too. H1 and H2 add one empty row above them. Spans in another font, such as
  * inline code, get line-height 1 so they can't stretch their line.
  */
+
+/* The logger is a fixed layer. While the on-screen keyboard resizes the page,
+   Android Chrome can paint the page behind it for a frame. */
+html:has(.logger) {
+  background: #0b0a12;
+  color-scheme: dark;
+}
+
 .logger {
   --row: 28px;
   --bg: #0b0a12;
