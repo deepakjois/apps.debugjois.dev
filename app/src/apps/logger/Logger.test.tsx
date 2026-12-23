@@ -34,11 +34,17 @@ function renderLogger(email: string | null = "admin@example.com") {
   queryClient.setQueryData(["admin", "session"], {
     session: email ? { email, name: null, picture: null } : null,
   });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <Logger />
-    </QueryClientProvider>,
+  const app = (open: boolean) => (
+    <QueryClientProvider client={queryClient}>{open ? <Logger /> : null}</QueryClientProvider>
   );
+  const result = render(app(true));
+  // Leaves the logger and comes back within the app, as Back and Forward do.
+  const reopen = async () => {
+    result.rerender(app(false));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    result.rerender(app(true));
+  };
+  return { ...result, reopen };
 }
 
 // Answers the logger's requests the way the server does, and records them.
@@ -52,7 +58,10 @@ function mockServer(contents = note.contents, uploadFailures = 0, linkTitle?: Pr
     requests.push({ url, method, body });
     if (url === "/api/admin/logger" && method === "GET")
       return Response.json({ ...note, contents });
-    if (url === "/api/admin/logger") return Response.json(body);
+    if (url === "/api/admin/logger") {
+      contents = (body as { contents: string }).contents;
+      return Response.json(body);
+    }
     if (url.endsWith("/upload-url") && uploadFailures-- > 0)
       return Response.json({ message: "Lambda timed out." }, { status: 504 });
     if (url.endsWith("/upload-url")) return Response.json({ url: "https://s3.test/upload" });
@@ -150,6 +159,19 @@ describe("Logger", () => {
     await clickSave();
     await waitFor(() => expect(screen.getByText("Drive is unavailable.")).toBeTruthy());
     expect(screen.getByRole("button", { name: "Save" }).className).toContain("is-error");
+  });
+
+  it("opens the saved note after leaving the logger and coming back", async () => {
+    mockServer();
+    const { reopen } = renderLogger();
+    let view = await openEditor();
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "B" } });
+    await clickSave();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
+
+    await reopen();
+    view = await openEditor();
+    expect(view.state.doc.toString()).toBe(`${note.contents}B`);
   });
 
   it("names pasted images by the note's date and uploads them on Save, before the note", async () => {

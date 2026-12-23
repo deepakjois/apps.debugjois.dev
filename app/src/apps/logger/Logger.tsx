@@ -16,7 +16,10 @@ export function Logger() {
     queryFn: getNote,
     enabled: session !== null,
     retry: false,
+    // The editor keeps the note it opened with, and refetching would replace it.
+    // Each open loads the note again, so it never shows a copy from before a save.
     staleTime: Infinity,
+    gcTime: 0,
   });
 
   const error = sessionQuery.error ?? noteQuery.error;
