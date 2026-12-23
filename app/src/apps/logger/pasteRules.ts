@@ -1,0 +1,136 @@
+// What a paste turns into. Plain functions with no editor or DOM, so tests can
+// check them directly.
+
+export type PasteInput = {
+  /** The clipboard's plain text. */
+  text: string;
+  /** Whether the clipboard holds image files. */
+  hasImages: boolean;
+  /** The selected text being replaced. */
+  selected: string;
+  /** The text on the same line before the selection. */
+  lineBefore: string;
+  /** The text on the same line after the selection. */
+  lineAfter: string;
+};
+
+export type PastePlan =
+  | { kind: "images" }
+  | { kind: "block"; text: string }
+  | { kind: "inline"; text: string };
+
+export type EmbedTarget =
+  | { kind: "youtube"; id: string; start: number; vertical: boolean }
+  | { kind: "x"; id: string };
+
+// Decides how to handle a paste, or returns null to paste as usual.
+export function planPaste({
+  text,
+  hasImages,
+  selected,
+  lineBefore,
+  lineAfter,
+}: PasteInput): PastePlan | null {
+  const trimmed = text.trim();
+  const url = parseHttpUrl(trimmed);
+
+  // Copying an image from a browser can also put its URL on the clipboard, but
+  // copying cells from a spreadsheet adds a picture of them next to the text.
+  if (hasImages && (!trimmed || url)) return { kind: "images" };
+
+  if (url) {
+    // A link label can't span paragraphs.
+    if (/\n[ \t]*\n/.test(selected)) return null;
+    // A video or post on a line of its own becomes an Obsidian-style embed,
+    // ![](url), which the editor shows as the video or post.
+    if (!selected.trim() && !lineBefore.trim() && !lineAfter.trim() && embedTarget(url)) {
+      return { kind: "block", text: `![](${linkDestination(trimmed)})` };
+    }
+    return { kind: "inline", text: markdownLink(selected, trimmed) };
+  }
+
+  if (trimmed && !lineBefore.trim() && !lineAfter.trim()) {
+    return { kind: "block", text: quoteBlock(text) };
+  }
+  return null;
+}
+
+export function parseHttpUrl(text: string): URL | null {
+  if (!text || /\s/.test(text)) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// The YouTube video or X post a URL points to, or null.
+export function embedTarget(url: URL): EmbedTarget | null {
+  return youtubeVideo(url) ?? xPost(url);
+}
+
+function youtubeVideo(url: URL): EmbedTarget | null {
+  const host = url.hostname.replace(/^(?:www|m)\./, "");
+  const [, first, second] = url.pathname.split("/");
+  let id: string | null | undefined;
+  if (host === "youtu.be") id = first;
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (first === "watch") id = url.searchParams.get("v");
+    else if (["embed", "shorts", "live", "v"].includes(first ?? "")) id = second;
+  }
+  if (!id || !/^[\w-]{11}$/.test(id)) return null;
+  const start = seconds(url.searchParams.get("t") ?? url.searchParams.get("start"));
+  return { kind: "youtube", id, start, vertical: first === "shorts" };
+}
+
+// "90", "90s", "1m30s" or "1h2m3s" in seconds; 0 when missing or unreadable.
+function seconds(value: string | null): number {
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value ?? "");
+  if (!match) return 0;
+  const [, h = 0, m = 0, s = 0] = match;
+  return Number(h) * 3600 + Number(m) * 60 + Number(s);
+}
+
+function xPost(url: URL): EmbedTarget | null {
+  if (!/^(?:(?:www|mobile)\.)?(?:x|twitter)\.com$/.test(url.hostname)) return null;
+  const match = /^\/(?:\w{1,15}|i\/web)\/status(?:es)?\/(\d+)(?:\/|$)/.exec(url.pathname);
+  return match?.[1] ? { kind: "x", id: match[1] } : null;
+}
+
+// [label](url), keeping whitespace around the label outside the brackets.
+export function markdownLink(label: string, url: string): string {
+  const [, lead = "", text = "", trail = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(label) ?? [];
+  return `${lead}[${text.replace(/(?<!\\)[[\]]/g, "\\$&")}](${linkDestination(url)})${trail}`;
+}
+
+// Unbalanced parentheses would end the link early, so wrap those URLs in <>.
+function linkDestination(url: string): string {
+  const safe = url.replaceAll("<", "%3C").replaceAll(">", "%3E");
+  let depth = 0;
+  for (const char of safe) {
+    if (char === "(") depth++;
+    else if (char === ")" && --depth < 0) break;
+  }
+  return depth === 0 ? safe : `<${safe}>`;
+}
+
+// Quotes every line as is. Blank lines become a bare ">" so the paragraphs
+// stay in one quote; blank lines at the start and end are dropped.
+export function quoteBlock(text: string): string {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, "")
+    .split("\n")
+    .map((line) => (line.trim() ? `> ${line}` : ">"))
+    .join("\n");
+}
+
+// The text to insert so `block` stands alone, with a blank line between it
+// and the text before and after it.
+export function asBlock(before: string, after: string, block: string): string {
+  const newlines = (space: string) => space.split("\n").length - 1;
+  const lead = before.trim() ? 2 - Math.min(2, newlines(/\s*$/.exec(before)?.[0] ?? "")) : 0;
+  const trail = 2 - Math.min(2, newlines(/^\s*/.exec(after)?.[0] ?? ""));
+  return "\n".repeat(lead) + block + "\n".repeat(trail);
+}

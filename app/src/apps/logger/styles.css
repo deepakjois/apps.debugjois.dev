@@ -1,191 +1,221 @@
-.logger-page {
-  display: grid;
-  grid-template-rows: 56px minmax(0, 1fr);
-  width: 100vw;
-  height: 100vh;
-  min-height: 100vh;
-  overflow: hidden;
-  background: #0d1117;
-  color: #c9d1d9;
-  font-family: monospace;
-  line-height: 1.3;
+/*
+ * Neon theme, dark only.
+ *
+ * Vertical rhythm: every line is a whole number of 28px rows. Body text and
+ * every heading use a 28px line height, so wrapped lines stay on the grid
+ * too. H1 and H2 add one empty row above them. Spans in another font, such as
+ * inline code, get line-height 1 so they can't stretch their line.
+ */
+.logger {
+  --row: 28px;
+  --bg: #0b0a12;
+  --fg: #e4e1f5;
+  --mark: #6c5f9a;
+  --pink: #ff2a6d;
+  --cyan: #05d9e8;
+  --violet: #b967ff;
+  --mint: #01ffc3;
+  --yellow: #fffb96;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+  /* The inset sits outside the scroller, so text never scrolls under the status bar. */
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top);
+  background: var(--bg);
+  color: var(--fg);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-.logger-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 20px;
-  border-bottom: 1px solid #30363d;
-  background: #0d1117;
-}
-
-.logger-title {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: #8b949e;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.logger-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 12px;
-}
-
-.logger-save-message {
-  margin: 0;
-  color: #ff7b72;
-  font-size: 13px;
-}
-
-.logger-save-button {
-  min-width: 80px;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid #30363d;
-  border-radius: 999px;
-  background: #21262d;
-  color: #f0f6fc;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.logger-save-button:hover:not(:disabled) {
-  border-color: #8b949e;
-}
-
-.logger-save-button:focus-visible {
-  outline: 2px solid #58a6ff;
-  outline-offset: 2px;
-}
-
-.logger-save-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.logger-admin-link {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 4px;
-  color: #8b949e;
-  font-size: 13px;
-  text-decoration: none;
-}
-
-.logger-admin-link:hover {
-  color: #f0f6fc;
-}
-
-.logger-admin-link:focus-visible {
-  outline: 2px solid #58a6ff;
-  outline-offset: 2px;
-}
-
-.logger-save-button.is-saved {
-  border-color: #238636;
-  color: #7ee787;
-}
-
-.logger-save-button.is-error {
-  border-color: #da3633;
-  color: #ff7b72;
-}
-
-.logger-editor-pane,
-.logger-codemirror,
-.logger-codemirror .cm-editor {
-  min-height: 0;
+.logger .cm-editor {
   height: 100%;
 }
 
-.logger-codemirror .cm-editor {
-  width: 100%;
-  background: #0d1117;
-}
-
-.logger-codemirror .cm-scroller {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-size: 15px;
-  line-height: 1.65;
-}
-
-.logger-codemirror .cm-content {
-  min-height: 100%;
-  padding: 32px 28px 64px;
-}
-
-.logger-codemirror .cm-gutters {
-  min-height: 100%;
-}
-
-.logger-codemirror .cm-focused {
+.logger .cm-editor.cm-focused {
   outline: none;
 }
 
-.logger-status {
-  display: grid;
-  place-items: center;
-  width: 100vw;
-  min-height: 100vh;
-  padding: 24px;
-  background: #0d1117;
-  color: #c9d1d9;
-  font-family: monospace;
-  line-height: 1.3;
+.logger .cm-scroller {
+  font-family: inherit;
+  /* 16px or more stops iOS from zooming in when the editor gets focus. */
+  font-size: 17px;
+  line-height: var(--row);
 }
 
-.logger-status-card {
-  width: min(100%, 520px);
-  padding: 28px;
-  border: 1px solid #30363d;
-  border-radius: 12px;
-  background: #161b22;
+.logger .cm-content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: calc(var(--row) * 2) calc(env(safe-area-inset-right) + 24px) 40vh
+    calc(env(safe-area-inset-left) + 24px);
+  caret-color: var(--cyan);
 }
 
-.logger-status-label {
-  margin: 0 0 12px;
-  color: #8b949e;
-  font-size: 12px;
+.logger .cm-content ::selection {
+  background: rgb(255 42 109 / 0.35);
+}
+
+/* Headings: size and spacing on the whole line. */
+.logger .cm-line.cm-h1,
+.logger .cm-line.cm-h2,
+.logger .cm-line.cm-h3,
+.logger .cm-line.cm-h4 {
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
-.logger-status-card h1 {
-  margin: 0;
-  color: #f0f6fc;
+.logger .cm-line.cm-h1 {
+  padding-top: var(--row);
+  font-size: 26px;
 }
 
-.logger-status-card a {
-  color: #58a6ff;
+.logger .cm-line.cm-h2 {
+  padding-top: var(--row);
+  font-size: 22px;
 }
 
-.logger-status-error {
-  color: #ff7b72;
+.logger .cm-line.cm-h3 {
+  font-size: 19px;
+}
+
+/* The note's first line needs no extra row above it. */
+.logger .cm-line.cm-first {
+  padding-top: 0;
+}
+
+/* Colors, with a soft glow on headings. */
+.logger .md-h1 {
+  color: var(--pink);
+  text-shadow: 0 0 12px rgb(255 42 109 / 0.55);
+}
+
+.logger .md-h2 {
+  color: var(--cyan);
+  text-shadow: 0 0 12px rgb(5 217 232 / 0.5);
+}
+
+.logger .md-h3 {
+  color: var(--violet);
+  text-shadow: 0 0 12px rgb(185 103 255 / 0.5);
+}
+
+.logger .md-h4 {
+  color: var(--mint);
+  text-shadow: 0 0 12px rgb(1 255 195 / 0.4);
+}
+
+.logger .md-strong {
+  font-weight: 700;
+  color: var(--yellow);
+}
+
+.logger .md-em {
+  font-style: italic;
+  color: #ffb3e6;
+}
+
+.logger .md-strike {
+  color: #9a93b8;
+  text-decoration: line-through;
+}
+
+.logger .md-link {
+  color: var(--cyan);
+}
+
+.logger .md-url {
+  color: rgb(5 217 232 / 0.6);
+}
+
+.logger .md-code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  line-height: 1;
+  color: var(--mint);
+}
+
+.logger .md-quote {
+  font-style: italic;
+  color: #c9a8ff;
+}
+
+/* Markdown symbols stay quiet, even inside headings. */
+.logger .md-mark {
+  color: var(--mark);
+  text-shadow: none;
+}
+
+/* Images, videos and posts. The script rounds each embed up to whole rows.
+   The padding matches CodeMirror's line padding, so embeds line up with the
+   text. */
+.logger .cm-embed {
+  padding: 0 2px 0 6px;
+}
+
+.logger .cm-embed img,
+.logger .cm-embed.is-youtube iframe {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: 0 0 16px rgb(185 103 255 / 0.25);
+}
+
+.logger .cm-embed img {
+  max-height: calc(var(--row) * 12);
+}
+
+.logger .cm-embed.is-youtube iframe {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+/* YouTube Shorts are portrait. */
+.logger .cm-embed.is-youtube iframe.is-vertical {
+  width: auto;
+  height: calc(var(--row) * 18);
+  aspect-ratio: 9 / 16;
+}
+
+/* X's widget adds its own margins; the rows above and below are enough. */
+.logger .cm-embed.is-x .twitter-tweet {
+  margin: 0 !important;
+}
+
+/* The post's frame is a light page; matching it keeps the frame's
+   background transparent instead of white behind the rounded corners. */
+.logger .cm-embed.is-x iframe {
+  color-scheme: light;
+}
+
+.logger .cm-embed-missing {
+  color: var(--mark);
+  font-style: italic;
 }
 
 @media (max-width: 720px) {
-  .logger-toolbar {
-    padding: 0 14px;
+  .logger .cm-content {
+    padding: var(--row) calc(env(safe-area-inset-right) + 16px) 40vh
+      calc(env(safe-area-inset-left) + 16px);
   }
+}
 
-  .logger-save-message {
-    display: none;
-  }
+/* Shown while the note loads, and in place of the editor when it can't open. */
+.logger-message {
+  box-sizing: border-box;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: calc(var(--row) * 2) calc(env(safe-area-inset-right) + 24px) 0
+    calc(env(safe-area-inset-left) + 24px);
+  color: var(--mark);
+  font-size: 17px;
+  line-height: var(--row);
+}
 
-  .logger-codemirror .cm-content {
-    padding-right: 18px;
-    padding-left: 18px;
-  }
+.logger-message a {
+  color: var(--cyan);
 }

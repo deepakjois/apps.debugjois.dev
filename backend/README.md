@@ -300,6 +300,9 @@ Each direct request includes `"action":"<action-name>"`.
 | `health-check`                    | Returns `{"ok":true}`                                                                                                                                                                                                                                                                                                                            |
 | `get-daily-log`                   | Returns `{"title":"YYYY-MM-DD.md","contents":"<base64>"}`                                                                                                                                                                                                                                                                                        |
 | `post-daily-log`                  | Takes `title` and base64 `contents`. Validates today's Berlin filename, saves the decoded bytes, and echoes the trimmed title and the original base64 string                                                                                                                                                                                     |
+| `get-daily-log-image`             | Takes `name`, an image in the `attachments` folder beside the daily logs. Copies it to `images/<md5>/<name>` in the logger images bucket unless that copy exists, and returns `{"url":"<presigned GET, one hour>"}`, or `{"url":""}` when there is no such image                                                                                 |
+| `create-daily-log-image-upload`   | Takes `name`, `content_type` (an `image/*` type), and `size` up to 100 MB. Returns `{"url":"<presigned PUT, 15 minutes>"}` for `uploads/<name>`, signed for that type and exact size                                                                                                                                                            |
+| `save-daily-log-image`            | Takes `name`. Streams `uploads/<name>` into the `attachments` folder and deletes the upload. Never replaces a different image of that name. Succeeds again when repeated, and returns `{"name":"<name>"}`                                                                                                                                       |
 | `queue-podcast-transcription`     | Takes `text` (Podcast Addict URL or share text, or a Miniflux entry URL) and optional `skip_existing`. Returns `{"podcast":{...},"transcription_lambda_id":"<AWS request ID>"}` and asynchronously self-invokes the worker. With `skip_existing: true`, an episode already published returns `{"podcast":{...},"existing_transcript":"<URL>"}` instead |
 | `queue-miniflux-starred`          | Takes optional `dry_run`. Sends each starred Miniflux entry with audio to `queue-podcast-transcription` by synchronous self-invocation with `skip_existing: true`, and returns `{"entries":[...],"counts":{...}}`. Per-entry failures are reported and logged, not raised                                                                          |
 | `process-podcast-transcription`   | Takes nested `podcast.source`, `podcast.podcast`, and `podcast.episode` including `audio_url`. Transcribes without re-fetching the episode page, publishes `{"podcast":{...},"deepgram":{...}}`, refreshes the index, unstars a Miniflux source entry, and returns that document                                                                 |
@@ -337,10 +340,11 @@ config at `/gcp-credentials.json`. It contains neither the local YouTube
 download tools nor Google service-account keys.
 
 The backend stack sets `GOOGLE_APPLICATION_CREDENTIALS=/gcp-credentials.json`
-and injects `DEEPGRAM_API_KEY` and `MINIFLUX_API_TOKEN` from Secrets Manager.
+and `LOGGER_IMAGES_BUCKET`, the private bucket that stages logger images, and
+injects `DEEPGRAM_API_KEY` and `MINIFLUX_API_TOKEN` from Secrets Manager.
 Lambda provides ambient AWS credentials and region and
-`AWS_LAMBDA_FUNCTION_NAME` for self-invocation. The role needs self-invoke and
-transcript S3 access, and the Google federation provider must authorize that
+`AWS_LAMBDA_FUNCTION_NAME` for self-invocation. The role needs self-invoke,
+transcript S3 access, read and write access to the logger images bucket, and the Google federation provider must authorize that
 AWS role to impersonate the Drive service account. See the
 [infra README](../infra/README.md#backend-lambda) for deployment and secret
 setup.

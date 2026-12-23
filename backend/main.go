@@ -16,6 +16,9 @@ const (
 	actionHealthCheck                 = "health-check"
 	actionGetDailyLog                 = "get-daily-log"
 	actionPostDailyLog                = "post-daily-log"
+	actionGetDailyLogImage            = "get-daily-log-image"
+	actionCreateDailyLogImageUpload   = "create-daily-log-image-upload"
+	actionSaveDailyLogImage           = "save-daily-log-image"
 	actionQueuePodcastTranscription   = "queue-podcast-transcription"
 	actionProcessPodcastTranscription = "process-podcast-transcription"
 	actionPublishCompletedTranscript  = "publish-completed-transcription"
@@ -93,6 +96,19 @@ func handleDirectLambdaEvent(ctx context.Context, payload json.RawMessage) (json
 			return nil, fmt.Errorf("unmarshal %s payload: %w", actionPostDailyLog, err)
 		}
 		return handlePostDailyLog(ctx, post.Title, post.Contents)
+	case actionGetDailyLogImage, actionCreateDailyLogImageUpload, actionSaveDailyLogImage:
+		var image dailyLogImageRequest
+		if err := json.Unmarshal(payload, &image); err != nil {
+			return nil, fmt.Errorf("unmarshal %s payload: %w", request.Action, err)
+		}
+		switch strings.TrimSpace(request.Action) {
+		case actionGetDailyLogImage:
+			return handleGetDailyLogImage(ctx, image)
+		case actionCreateDailyLogImageUpload:
+			return handleCreateDailyLogImageUpload(ctx, image)
+		default:
+			return handleSaveDailyLogImage(ctx, image)
+		}
 	case actionQueuePodcastTranscription:
 		var queue queuePodcastTranscriptionRequest
 		if err := json.Unmarshal(payload, &queue); err != nil {

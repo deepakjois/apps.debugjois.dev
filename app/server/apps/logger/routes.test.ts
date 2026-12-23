@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import getLogger from "../../routes/api/admin/logger.get";
 import saveLogger from "../../routes/api/admin/logger.post";
+import getImage from "../../routes/api/admin/logger/images/[name].get";
 import { signedInCookie } from "../../core/adminSessionTesting";
 
-const dailyLog = vi.hoisted(() => ({ getLoggerNote: vi.fn(), saveLoggerNote: vi.fn() }));
+const dailyLog = vi.hoisted(() => ({
+  getLoggerNote: vi.fn(),
+  saveLoggerNote: vi.fn(),
+  getLoggerImageURL: vi.fn(),
+}));
 vi.mock("./dailyLog", () => dailyLog);
 
 const note = { title: "2026-09-10.md", contents: "### 2026-09-10\n" };
@@ -23,6 +28,7 @@ beforeEach(() => {
   delete process.env.DEV_ADMIN_BYPASS;
   dailyLog.getLoggerNote.mockReset();
   dailyLog.saveLoggerNote.mockReset();
+  dailyLog.getLoggerImageURL.mockReset();
 });
 
 describe("logger Nitro routes", () => {
@@ -49,5 +55,23 @@ describe("logger Nitro routes", () => {
 
     expect(response.status).toBe(400);
     expect(dailyLog.saveLoggerNote).not.toHaveBeenCalled();
+  });
+
+  it("redirects to the image, keeping the redirect out of shared caches", async () => {
+    dailyLog.getLoggerImageURL.mockResolvedValue("https://s3.test/images/a.png?X-Amz-Signature=1");
+
+    const response = await getImage.fetch(await signedInRequest());
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://s3.test/images/a.png?X-Amz-Signature=1");
+    expect(response.headers.get("cache-control")).toBe("private, max-age=600");
+  });
+
+  it("answers 404 for an image Drive doesn't have", async () => {
+    dailyLog.getLoggerImageURL.mockResolvedValue(null);
+
+    const response = await getImage.fetch(await signedInRequest());
+
+    expect(response.status).toBe(404);
   });
 });

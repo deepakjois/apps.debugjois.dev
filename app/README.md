@@ -28,9 +28,23 @@ TanStack Router and Query, Vite, and Nitro. Run the commands below from `app/` u
   `?sort=relevance`. The query lives in `?q=`. Each match links to its heading
   on the monthly archive page. It runs entirely in the browser on a
   [Pagefind](https://pagefind.app) index served from `/site-search/index/`.
-- `/logger` edits today's Berlin-date Markdown note in Google Drive. It needs
-  an admin session and links to `/admin` without one. `/admin/logger`
-  redirects here.
+- `/logger` is a full-screen Markdown editor for today's Berlin-date note in
+  Google Drive. It needs an admin session and links to `/admin` without one.
+  `/admin/logger` redirects here. It saves a second after typing stops and
+  when the tab is hidden, and keeps unsaved text as a draft in local storage.
+  The tab title reads `Logger · not saved` while a save fails. When the tab
+  returns with nothing unsaved, it reloads the note, picking up edits made in
+  Obsidian.
+
+  Pasted images become Obsidian embeds, `![[Pasted image <timestamp>.png]]`,
+  and go to the `attachments` folder beside the daily notes. The editor shows
+  every `![[…]]` image from that folder. Images bypass Lambda's 6 MB payload
+  limit: the browser uploads to a presigned S3 URL and the backend moves the
+  file into Drive, and `/api/admin/logger/images/<name>` redirects to a
+  presigned copy. An image waits in IndexedDB until Drive has it, so a
+  reload or a lost connection retries it. YouTube and X links pasted on their
+  own line become `![](url)` embeds, and a bare link gets its page title.
+
 - `/admin` is where the admin signs in with Google. Signed in, it shows the
   account, links to the pages that gain admin actions, and has the Sign out
   button.

@@ -50,6 +50,29 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
 
     transcriptBucket.grantReadWrite(backendRole);
 
+    // Logger images pass through here between browsers and Google Drive, by
+    // presigned URLs, because they outgrow Lambda's 6 MB payloads. Every
+    // object is a copy, so they expire.
+    const loggerImagesBucket = new s3.Bucket(this, "LoggerImagesBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      lifecycleRules: [
+        { abortIncompleteMultipartUploadAfter: cdk.Duration.days(1), expiration: cdk.Duration.days(7) },
+      ],
+      // The presigned URL authorizes each request; CORS only lets the logger,
+      // including local and Amp portal dev servers, upload from a page.
+      cors: [
+        {
+          allowedHeaders: ["*"],
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedOrigins: ["*"],
+          maxAge: 3600,
+        },
+      ],
+    });
+    loggerImagesBucket.grantReadWrite(backendRole);
+
     const backendLambda = new lambda.CfnFunction(this, "BackendLambda", {
       architectures: ["x86_64"],
       code: {
@@ -60,6 +83,7 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
         variables: {
           DEEPGRAM_API_KEY: `{{resolve:secretsmanager:${deepgramAPIKeySecretName}}}`,
           GOOGLE_APPLICATION_CREDENTIALS: "/gcp-credentials.json",
+          LOGGER_IMAGES_BUCKET: loggerImagesBucket.bucketName,
           MINIFLUX_API_TOKEN: `{{resolve:secretsmanager:${minifluxAPITokenSecretName}}}`,
         },
       },
@@ -117,6 +141,10 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, "BackendDeployedImageUri", {
       value: backendImageUri.valueAsString,
       description: "Backend Lambda image URI",
+    });
+    new cdk.CfnOutput(this, "LoggerImagesBucketName", {
+      value: loggerImagesBucket.bucketName,
+      description: "S3 bucket that stages logger images",
     });
     new cdk.CfnOutput(this, "BackendLambdaRoleArn", {
       value: backendRole.roleArn,

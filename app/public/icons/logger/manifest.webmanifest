@@ -5,8 +5,8 @@
   "start_url": "/logger",
   "scope": "/logger",
   "display": "standalone",
-  "background_color": "#0d1117",
-  "theme_color": "#0d1117",
+  "background_color": "#0b0a12",
+  "theme_color": "#0b0a12",
   "icons": [
     {
       "src": "/icons/logger/icon-192.png",

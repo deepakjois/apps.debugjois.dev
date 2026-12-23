@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/deepakjois/apps.debugjois.dev/backend/dailylog"
 	"github.com/deepakjois/apps.debugjois.dev/backend/dailylog/gdrive"
+	"github.com/deepakjois/apps.debugjois.dev/backend/dailylog/s3staging"
 )
 
 type postDailyLogRequest struct {
@@ -23,7 +25,32 @@ type dailyLogResponse struct {
 	Contents string `json:"contents"`
 }
 
+type dailyLogImageRequest struct {
+	Name        string `json:"name"`
+	ContentType string `json:"content_type"`
+	Size        int64  `json:"size"`
+}
+
+type dailyLogImageURLResponse struct {
+	URL string `json:"url"`
+}
+
+type dailyLogImageResponse struct {
+	Name string `json:"name"`
+}
+
 var newDailyLogStore = func(ctx context.Context) (dailylog.Store, error) { return gdrive.New(ctx) }
+var newDailyLogImages = func(ctx context.Context) (*dailylog.Images, error) {
+	staging, err := s3staging.New(ctx, os.Getenv("LOGGER_IMAGES_BUCKET"))
+	if err != nil {
+		return nil, err
+	}
+	store, err := gdrive.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return dailylog.NewImages(store, staging), nil
+}
 var dailyLogNow = time.Now
 
 func dailyLogLocation() *time.Location {
@@ -64,4 +91,41 @@ func handlePostDailyLog(ctx context.Context, title, encodedContents string) (jso
 		return nil, err
 	}
 	return json.Marshal(dailyLogResponse{Title: title, Contents: encodedContents})
+}
+
+// handleGetDailyLogImage returns a URL for the named image, or an empty URL
+// when there is no such image.
+func handleGetDailyLogImage(ctx context.Context, request dailyLogImageRequest) (json.RawMessage, error) {
+	images, err := newDailyLogImages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	url, _, err := images.DownloadURL(ctx, request.Name)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(dailyLogImageURLResponse{URL: url})
+}
+
+func handleCreateDailyLogImageUpload(ctx context.Context, request dailyLogImageRequest) (json.RawMessage, error) {
+	images, err := newDailyLogImages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	url, err := images.UploadURL(ctx, request.Name, request.ContentType, request.Size)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(dailyLogImageURLResponse{URL: url})
+}
+
+func handleSaveDailyLogImage(ctx context.Context, request dailyLogImageRequest) (json.RawMessage, error) {
+	images, err := newDailyLogImages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := images.Save(ctx, request.Name); err != nil {
+		return nil, err
+	}
+	return json.Marshal(dailyLogImageResponse{Name: request.Name})
 }

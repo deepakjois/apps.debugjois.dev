@@ -5,5 +5,5 @@ export const brand: AppBrand = {
   name: "Logger",
   shortName: "Logger",
   startUrl: "/logger",
-  themeColor: "#0d1117",
+  themeColor: "#0b0a12",
 };

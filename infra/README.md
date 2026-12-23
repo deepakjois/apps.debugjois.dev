@@ -134,6 +134,12 @@ CloudFormation Secrets Manager dynamic references, writes transcripts to the
 existing `debugjois-dev-site` bucket, and uses Google Drive for the daily-log
 actions.
 
+The stack also creates the private logger images bucket, output as
+`LoggerImagesBucketName`. Logger images pass through it between browsers and
+Drive on presigned URLs, because they outgrow Lambda's 6 MB payloads. Its CORS
+rule allows `PUT` from any origin, so local and portal dev servers can upload;
+each presigned URL authorizes one upload. Objects expire after seven days.
+
 ### Secrets
 
 The stack creates the retained `apps-debugjois-dev/deepgram-api-key` secret

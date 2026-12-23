@@ -6,24 +6,31 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
+
+	"github.com/deepakjois/apps.debugjois.dev/backend/dailylog"
 )
 
 const (
-	folderMIMEType  = "application/vnd.google-apps.folder"
-	sharedDriveName = "obsidian"
-	vaultFolderName = "PersonalKnowledgeWiki"
-	dailyFolderName = "daily"
+	folderMIMEType        = "application/vnd.google-apps.folder"
+	sharedDriveName       = "obsidian"
+	vaultFolderName       = "PersonalKnowledgeWiki"
+	dailyFolderName       = "daily"
+	attachmentsFolderName = "attachments"
 )
 
-// Store holds the Drive client and IDs needed to access daily notes.
+// Store holds the Drive client and IDs needed to access daily notes and the
+// images they embed.
 type Store struct {
-	service       *drive.Service
-	driveID       string
-	dailyFolderID string
+	service             *drive.Service
+	driveID             string
+	dailyFolderID       string
+	attachmentsFolderID string
 }
 
 // New authenticates with Application Default Credentials and locates the daily-log folder.
@@ -112,6 +119,85 @@ func (s *Store) Save(ctx context.Context, title string, contents []byte) error {
 	}
 
 	return nil
+}
+
+// FindAttachment looks up an image in the attachments folder beside the daily
+// logs, where Obsidian saves the images pasted into them.
+func (s *Store) FindAttachment(ctx context.Context, name string) (dailylog.Attachment, bool, error) {
+	folderID, err := s.attachmentsFolder(ctx)
+	if err != nil {
+		return dailylog.Attachment{}, false, err
+	}
+	query := fmt.Sprintf(`%s in parents and name = %s and trashed = false`, driveString(folderID), driveString(name))
+	result, err := s.service.Files.List().
+		Q(query).
+		Corpora("drive").
+		DriveId(s.driveID).
+		IncludeItemsFromAllDrives(true).
+		SupportsAllDrives(true).
+		Fields("files(id, name, mimeType, md5Checksum, size)").
+		Context(ctx).
+		Do()
+	if err != nil {
+		return dailylog.Attachment{}, false, fmt.Errorf("search Drive for attachment %s: %w", name, err)
+	}
+	if len(result.Files) == 0 {
+		return dailylog.Attachment{}, false, nil
+	}
+
+	file := result.Files[0]
+	return dailylog.Attachment{
+		ID:       file.Id,
+		Name:     file.Name,
+		MIMEType: file.MimeType,
+		MD5:      file.Md5Checksum,
+		Size:     file.Size,
+	}, true, nil
+}
+
+// OpenAttachment streams an attachment's contents.
+func (s *Store) OpenAttachment(ctx context.Context, attachment dailylog.Attachment) (io.ReadCloser, error) {
+	response, err := s.service.Files.Get(attachment.ID).
+		SupportsAllDrives(true).
+		Context(ctx).
+		Download()
+	if err != nil {
+		return nil, fmt.Errorf("download attachment %s from Drive: %w", attachment.Name, err)
+	}
+	return response.Body, nil
+}
+
+// CreateAttachment adds an image to the attachments folder.
+func (s *Store) CreateAttachment(ctx context.Context, name, mimeType string, body io.Reader) error {
+	folderID, err := s.attachmentsFolder(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.service.Files.Create(&drive.File{Name: name, MimeType: mimeType, Parents: []string{folderID}}).
+		SupportsAllDrives(true).
+		Media(body, googleapi.ContentType(mimeType)).
+		Context(ctx).
+		Do()
+	if err != nil {
+		return fmt.Errorf("create attachment %s on Drive: %w", name, err)
+	}
+	return nil
+}
+
+func (s *Store) attachmentsFolder(ctx context.Context) (string, error) {
+	if s.attachmentsFolderID == "" {
+		id, err := findFolder(ctx, s.service, s.driveID, s.dailyFolderID, attachmentsFolderName)
+		if err != nil {
+			return "", fmt.Errorf("find attachments folder: %w", err)
+		}
+		s.attachmentsFolderID = id
+	}
+	return s.attachmentsFolderID, nil
+}
+
+// driveString quotes a value for a Drive search query.
+func driveString(value string) string {
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value) + "'"
 }
 
 func findFolder(ctx context.Context, service *drive.Service, driveID, parentID, name string) (string, error) {

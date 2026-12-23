@@ -1,0 +1,112 @@
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { requestJSON } from "#/core/http";
+import type { LoggerLinkPreview } from "./contract";
+import { embeds } from "./embeds";
+import { attachImage } from "./images";
+import { asBlock, markdownLink, planPaste } from "./pasteRules";
+
+// Inside these, a paste stays exactly as copied. Code blocks and HTML blocks
+// count up to their end, since an unclosed fence runs to the end of the note.
+const RAW_BLOCKS = new Set(["FencedCode", "CodeBlock", "HTMLBlock", "CommentBlock"]);
+const RAW_INLINE = new Set(["InlineCode", "HTMLTag", "Comment", "URL", "Autolink", "LinkTitle"]);
+
+function inRawText(state: EditorState, pos: number): boolean {
+  // Typing `[label](` and pasting a URL should just paste the URL.
+  if (state.sliceDoc(pos - 2, pos) === "](") return true;
+  let node = syntaxTree(state).resolveInner(pos, -1);
+  for (;;) {
+    if (RAW_BLOCKS.has(node.name) && node.from < pos && pos <= node.to) return true;
+    if (RAW_INLINE.has(node.name) && node.from < pos && pos < node.to) return true;
+    if (!node.parent) return false;
+    node = node.parent;
+  }
+}
+
+// Ctrl+Shift+V (Cmd+Shift+V, or Safari's Cmd+Option+Shift+V, on a Mac) pastes
+// plain text with none of the rules.
+let plainPaste = false;
+
+function handlePaste(event: ClipboardEvent, view: EditorView): boolean {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  const data = event.clipboardData;
+  if (plainPaste || !data || state.selection.ranges.length > 1 || inRawText(state, from)) {
+    return false;
+  }
+
+  const images = Array.from(data.items)
+    .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+    .map((item) => item.getAsFile())
+    .filter((file) => file !== null);
+  const selected = state.sliceDoc(from, to);
+  const plan = planPaste({
+    text: data.getData("text/plain"),
+    hasImages: images.length > 0,
+    selected,
+    lineBefore: state.sliceDoc(state.doc.lineAt(from).from, from),
+    lineAfter: state.sliceDoc(to, state.doc.lineAt(to).to),
+  });
+  if (!plan) return false;
+
+  let text: string;
+  if (plan.kind === "images") {
+    const note = state.doc.toString();
+    const embeds: string[] = [];
+    // Each name must differ from the ones before it in the same paste.
+    for (const image of images) embeds.push(attachImage(image, note + embeds.join("")));
+    text = embeds.join("\n\n");
+  } else {
+    text = plan.text;
+  }
+  const insert =
+    plan.kind === "inline" ? text : asBlock(state.sliceDoc(0, from), state.sliceDoc(to), text);
+
+  event.preventDefault();
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    scrollIntoView: true,
+    userEvent: "input.paste",
+  });
+  if (plan.kind === "inline" && !selected.trim()) fillLinkTitle(view, insert);
+  return true;
+}
+
+// Fills the empty text of a pasted [](url) with the page's title, unless the
+// link was edited or removed in the meantime.
+function fillLinkTitle(view: EditorView, link: string) {
+  const url = /^\[\]\((.*)\)$/.exec(link)?.[1]?.replace(/^<(.*)>$/, "$1");
+  if (!url) return;
+  void requestJSON<LoggerLinkPreview>(
+    "/api/admin/logger/link-preview",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url }),
+    },
+    "Could not fetch the link title",
+  )
+    .then(({ title }) => {
+      const at = view.state.doc.toString().indexOf(link);
+      if (!title.trim() || at === -1) return;
+      view.dispatch({
+        changes: { from: at, to: at + link.length, insert: markdownLink(title.trim(), url) },
+      });
+    })
+    .catch(() => undefined);
+}
+
+export const pasteHandling = [
+  EditorView.domEventHandlers({
+    keydown(event) {
+      plainPaste = (event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "KeyV";
+    },
+    keyup() {
+      plainPaste = false;
+    },
+    paste: handlePaste,
+  }),
+  embeds,
+];
