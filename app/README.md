@@ -32,7 +32,8 @@ TanStack Router and Query, Vite, and Nitro. Run the commands below from `app/` u
   Google Drive. It needs an admin session and links to `/admin` without one.
   `/admin/logger` redirects here. A save bar on top shows the note's filename
   and a Save button, which writes the note to Drive. It also shows why a save
-  failed.
+  failed. The editor leaves out the note's `### YYYY-MM-DD` first line, since
+  the bar shows the date, and Save writes it back.
 
   Pasted images become Obsidian embeds named after the note's date with six
   random letters and digits, such as `![[2026-12-23-k3f9q2.png]]`. Save

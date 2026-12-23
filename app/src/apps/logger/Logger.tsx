@@ -43,39 +43,39 @@ function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
   const parent = useRef<HTMLElement>(null);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [title, setTitle] = useState(initialNote.title);
-  const [contents, setContents] = useState(initialNote.contents);
-  const [savedContents, setSavedContents] = useState(initialNote.contents);
+  const date = initialNote.title.replace(/\.md$/, "");
+  // The bar already shows the date, so the editor leaves out the note's
+  // "### <date>" first line and Save puts it back.
+  const match =
+    new RegExp(`^### ${date}[ \\t]*(?:\\r?\\n|$)`).exec(initialNote.contents)?.[0] ?? "";
+  const heading = match && !match.endsWith("\n") ? `${match}\n` : match;
+  const body = initialNote.contents.slice(match.length);
+  const [contents, setContents] = useState(body);
+  const [savedContents, setSavedContents] = useState(body);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(
     () =>
-      parent.current
-        ? createLoggerEditor(
-            parent.current,
-            initialNote.title.replace(/\.md$/, ""),
-            initialNote.contents,
-            setContents,
-          )
-        : undefined,
-    [initialNote],
+      parent.current ? createLoggerEditor(parent.current, date, body, setContents) : undefined,
+    [date, body],
   );
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   const save = useMutation({
     // Images first, so the saved note never embeds an image Drive doesn't have.
-    mutationFn: async (note: LoggerNote) => {
-      await uploadImages(note.contents);
-      return saveNote(note);
+    mutationFn: async (contents: string) => {
+      await uploadImages(contents);
+      return saveNote({ title, contents: heading + contents });
     },
     onMutate: () => {
       clearTimeout(resetTimer.current);
       setSaveState("saving");
       setSaveError(null);
     },
-    onSuccess: (note) => {
+    onSuccess: (note, contents) => {
       setTitle(note.title);
-      setSavedContents(note.contents);
+      setSavedContents(contents);
       setSaveState("saved");
       resetTimer.current = setTimeout(() => setSaveState("idle"), 1800);
     },
@@ -96,7 +96,7 @@ function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
           <button
             className={`logger-save-button is-${saveState}`}
             disabled={!isDirty || saveState === "saving"}
-            onClick={() => save.mutate({ title, contents })}
+            onClick={() => save.mutate(contents)}
             type="button"
           >
             {saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Save"}
