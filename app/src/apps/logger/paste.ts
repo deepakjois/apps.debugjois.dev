@@ -28,7 +28,7 @@ function inRawText(state: EditorState, pos: number): boolean {
 // plain text with none of the rules.
 let plainPaste = false;
 
-function handlePaste(event: ClipboardEvent, view: EditorView): boolean {
+function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boolean {
   const { state } = view;
   const { from, to } = state.selection.main;
   const data = event.clipboardData;
@@ -55,7 +55,7 @@ function handlePaste(event: ClipboardEvent, view: EditorView): boolean {
     const note = state.doc.toString();
     const embeds: string[] = [];
     // Each name must differ from the ones before it in the same paste.
-    for (const image of images) embeds.push(attachImage(image, note + embeds.join("")));
+    for (const image of images) embeds.push(attachImage(image, date, note + embeds.join("")));
     text = embeds.join("\n\n");
   } else {
     text = plan.text;
@@ -98,7 +98,8 @@ function fillLinkTitle(view: EditorView, link: string) {
     .catch(() => undefined);
 }
 
-export const pasteHandling = [
+// `date` is the note's date, which names the images pasted into it.
+export const pasteHandling = (date: string) => [
   EditorView.domEventHandlers({
     keydown(event) {
       plainPaste = (event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "KeyV";
@@ -106,7 +107,7 @@ export const pasteHandling = [
     keyup() {
       plainPaste = false;
     },
-    paste: handlePaste,
+    paste: (event, view) => handlePaste(event, view, date),
   }),
   embeds,
 ];

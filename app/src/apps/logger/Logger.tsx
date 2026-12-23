@@ -4,7 +4,7 @@ import { adminSessionQueryOptions } from "#/core/auth/adminSession";
 import { requestJSON } from "#/core/http";
 import type { LoggerNote } from "./contract";
 import { createLoggerEditor } from "./editor";
-import { onImageFailures, uploadWaitingImages } from "./images";
+import { uploadImages } from "./images";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -47,20 +47,27 @@ function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
   const [savedContents, setSavedContents] = useState(initialNote.contents);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [imageFailures, setImageFailures] = useState(0);
 
   useEffect(
     () =>
       parent.current
-        ? createLoggerEditor(parent.current, initialNote.contents, setContents)
+        ? createLoggerEditor(
+            parent.current,
+            initialNote.title.replace(/\.md$/, ""),
+            initialNote.contents,
+            setContents,
+          )
         : undefined,
     [initialNote],
   );
-  useEffect(() => onImageFailures(setImageFailures), []);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   const save = useMutation({
-    mutationFn: saveNote,
+    // Images first, so the saved note never embeds an image Drive doesn't have.
+    mutationFn: async (note: LoggerNote) => {
+      await uploadImages(note.contents);
+      return saveNote(note);
+    },
     onMutate: () => {
       clearTimeout(resetTimer.current);
       setSaveState("saving");
@@ -71,8 +78,6 @@ function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
       setSavedContents(note.contents);
       setSaveState("saved");
       resetTimer.current = setTimeout(() => setSaveState("idle"), 1800);
-      // Retries images that failed to upload, now that the server answers again.
-      void uploadWaitingImages();
     },
     onError: (error) => {
       setSaveState("error");
@@ -81,18 +86,13 @@ function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
   });
 
   const isDirty = contents !== savedContents;
-  const message =
-    saveError ??
-    (imageFailures
-      ? `${imageFailures === 1 ? "An image" : `${imageFailures} images`} not saved yet. Saving retries.`
-      : null);
 
   return (
     <div className="logger">
       <header className="logger-toolbar">
         <h1 className="logger-title">{title}</h1>
         <div className="logger-actions">
-          {message ? <p className="logger-save-message">{message}</p> : null}
+          {saveError ? <p className="logger-save-message">{saveError}</p> : null}
           <button
             className={`logger-save-button is-${saveState}`}
             disabled={!isDirty || saveState === "saving"}

@@ -31,18 +31,20 @@ TanStack Router and Query, Vite, and Nitro. Run the commands below from `app/` u
 - `/logger` is a full-screen Markdown editor for today's Berlin-date note in
   Google Drive. It needs an admin session and links to `/admin` without one.
   `/admin/logger` redirects here. A save bar on top shows the note's filename
-  and a Save button, which writes the note to Drive. It also shows save errors
-  and images that have not uploaded yet.
+  and a Save button, which writes the note to Drive. It also shows why a save
+  failed.
 
-  Pasted images become Obsidian embeds, `![[Pasted image <timestamp>.png]]`,
-  and go to the `attachments` folder beside the daily notes. The editor shows
-  every `![[…]]` image from that folder. Images bypass Lambda's 6 MB payload
-  limit: the browser uploads to a presigned S3 URL and the backend moves the
-  file into Drive, and `/api/admin/logger/images/<name>` redirects to a
-  presigned copy. Images upload as soon as they are pasted, apart from the
-  note's Save. An image waits in IndexedDB until Drive has it, and a reload or
-  the next Save retries it. YouTube and X links pasted on their
-  own line become `![](url)` embeds, and a bare link gets its page title.
+  Pasted images become Obsidian embeds named after the note's date with six
+  random letters and digits, such as `![[2026-12-23-k3f9q2.png]]`. Save
+  uploads them to the `attachments` folder beside the daily notes before it
+  saves the note, skipping any whose embed was deleted. If an image fails,
+  the note is not saved, and the next Save retries. Until then the image lives
+  only in the open page. The editor shows every `![[…]]` image from that
+  folder. Images bypass Lambda's 6 MB payload limit: the browser uploads to a
+  presigned S3 URL and the backend moves the file into Drive, and
+  `/api/admin/logger/images/<name>` redirects to a presigned copy. YouTube and
+  X links pasted on their own line become `![](url)` embeds, and a bare link
+  gets its page title.
 
 - `/admin` is where the admin signs in with Google. Signed in, it shows the
   account, links to the pages that gain admin actions, and has the Sign out

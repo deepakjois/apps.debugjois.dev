@@ -11,7 +11,6 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { uploadWaitingImages } from "./images";
 import { pasteHandling } from "./paste";
 
 // Class names only; styles.css holds the colors.
@@ -73,10 +72,11 @@ function headingDecorations(view: EditorView): DecorationSet {
   return builder.finish();
 }
 
-// Opens an editor on `contents` inside `parent`, calls `onChange` with the
-// text after every edit, and returns a function that closes it.
+// Opens an editor on the note for `date` inside `parent`, calls `onChange`
+// with the text after every edit, and returns a function that closes it.
 export function createLoggerEditor(
   parent: HTMLElement,
+  date: string,
   contents: string,
   onChange: (contents: string) => void,
 ): () => void {
@@ -89,7 +89,7 @@ export function createLoggerEditor(
       markdownLanguage,
       syntaxHighlighting(highlightStyle),
       headingLines,
-      pasteHandling,
+      pasteHandling(date),
       EditorView.lineWrapping,
       // CodeMirror turns these off by default; prose on a phone needs them.
       EditorView.contentAttributes.of({
@@ -103,9 +103,6 @@ export function createLoggerEditor(
     ],
   });
 
-  // Asks the browser not to clear images waiting to upload when it frees up storage.
-  void navigator.storage?.persist?.();
-  void uploadWaitingImages();
   view.focus();
 
   return () => view.destroy();

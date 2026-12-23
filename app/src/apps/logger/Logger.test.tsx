@@ -42,7 +42,7 @@ function renderLogger(email: string | null = "admin@example.com") {
 }
 
 // Answers the logger's requests the way the server does, and records them.
-function mockServer(contents = note.contents) {
+function mockServer(contents = note.contents, uploadFailures = 0) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -53,6 +53,8 @@ function mockServer(contents = note.contents) {
     if (url === "/api/admin/logger" && method === "GET")
       return Response.json({ ...note, contents });
     if (url === "/api/admin/logger") return Response.json(body);
+    if (url.endsWith("/upload-url") && uploadFailures-- > 0)
+      return Response.json({ message: "Lambda timed out." }, { status: 504 });
     if (url.endsWith("/upload-url")) return Response.json({ url: "https://s3.test/upload" });
     if (url === "https://s3.test/upload") return new Response(null, { status: 200 });
     if (url.startsWith("/api/admin/logger/images/")) return Response.json({ name: "saved" });
@@ -68,6 +70,24 @@ async function openEditor() {
     return element;
   });
   return EditorView.findFromDOM(content)!;
+}
+
+async function clickSave() {
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+}
+
+function pasteFiles(view: EditorView, files: File[]) {
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", {
+    value: {
+      items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })),
+      getData: () => "",
+    },
+  });
+  view.contentDOM.dispatchEvent(paste);
 }
 
 describe("Logger", () => {
@@ -107,42 +127,22 @@ describe("Logger", () => {
     expect(screen.getByRole("button", { name: "Saved" })).toHaveProperty("disabled", true);
   });
 
-  it("shows a failed save and a failed image upload in the save bar", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url === "/api/admin/logger" && !init?.method) return Response.json(note);
-      return Response.json({ message: "Drive is unavailable." }, { status: 503 });
-    });
+  it("shows why a save failed in the save bar", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
+      init?.method
+        ? Response.json({ message: "Drive is unavailable." }, { status: 503 })
+        : Response.json(note),
+    );
     renderLogger();
     const view = await openEditor();
 
     view.dispatch({ changes: { from: view.state.doc.length, insert: "Hello" } });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await clickSave();
     await waitFor(() => expect(screen.getByText("Drive is unavailable.")).toBeTruthy());
     expect(screen.getByRole("button", { name: "Save" }).className).toContain("is-error");
-
-    cleanup();
-    renderLogger();
-    const editor = await openEditor();
-    const paste = new Event("paste", { bubbles: true, cancelable: true });
-    const file = new File(["x"], "image.png", { type: "image/png" });
-    Object.defineProperty(paste, "clipboardData", {
-      value: {
-        items: [{ kind: "file", type: file.type, getAsFile: () => file }],
-        getData: () => "",
-      },
-    });
-    editor.contentDOM.dispatchEvent(paste);
-    await waitFor(() =>
-      expect(screen.getByText("An image not saved yet. Saving retries.")).toBeTruthy(),
-    );
   });
 
-  it("embeds pasted images the way Obsidian does and uploads each to Drive", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 22, 9, 30, 15) });
+  it("names pasted images by the note's date and uploads them on Save, before the note", async () => {
     const requests = mockServer();
     renderLogger();
     const view = await openEditor();
@@ -150,40 +150,59 @@ describe("Logger", () => {
 
     const first = new File(["first"], "image.png", { type: "image/png" });
     const second = new File(["second!"], "image.png", { type: "image/png" });
-    const third = new File(["third"], "photo.jpeg", { type: "image/jpeg" });
-    const paste = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(paste, "clipboardData", {
-      value: {
-        items: [first, second, third].map((file) => ({
-          kind: "file",
-          type: file.type,
-          getAsFile: () => file,
-        })),
-        getData: () => "",
-      },
-    });
-    view.contentDOM.dispatchEvent(paste);
-    vi.useRealTimers();
+    const deleted = new File(["third"], "photo.jpeg", { type: "image/jpeg" });
+    pasteFiles(view, [first, second, deleted]);
 
-    expect(view.state.doc.toString()).toBe(
-      `${note.contents}\n![[Pasted image 20261222093015.png]]\n\n![[Pasted image 20261222093015 1.png]]\n\n![[Pasted image 20261222093015.jpg]]\n\n`,
+    const names = [...view.state.doc.toString().matchAll(/!\[\[([^\]]+)\]\]/g)].map((m) => m[1]);
+    expect(names).toEqual([
+      expect.stringMatching(/^2026-12-22-[a-z0-9]{6}\.png$/),
+      expect.stringMatching(/^2026-12-22-[a-z0-9]{6}\.png$/),
+      expect.stringMatching(/^2026-12-22-[a-z0-9]{6}\.jpg$/),
+    ]);
+    expect(new Set(names).size).toBe(3);
+    expect(requests).toHaveLength(1);
+
+    const line = view.state.doc.line(view.state.doc.lines - 2);
+    expect(line.text).toBe(`![[${names[2]}]]`);
+    view.dispatch({ changes: { from: line.from, to: line.to + 1 } });
+    await clickSave();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
+
+    const firstPath = `/api/admin/logger/images/${names[0]}`;
+    expect(requests.filter((request) => request.url.startsWith(firstPath))).toEqual([
+      { url: `${firstPath}/upload-url`, method: "POST", body: { type: "image/png", size: 5 } },
+      { url: firstPath, method: "POST", body: null },
+    ]);
+    expect(requests.filter((request) => request.method === "PUT").map((put) => put.body)).toEqual(
+      expect.arrayContaining([first, second]),
     );
-    const firstPath = "/api/admin/logger/images/Pasted%20image%2020261222093015.png";
+    expect(requests.some((request) => request.url.includes(names[2]!))).toBe(false);
+    expect(requests.at(-1)).toEqual({
+      url: "/api/admin/logger",
+      method: "POST",
+      body: { title: note.title, contents: view.state.doc.toString() },
+    });
+  });
+
+  it("keeps the note unsaved when an image fails to upload", async () => {
+    const requests = mockServer(note.contents, 1);
+    renderLogger();
+    const view = await openEditor();
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    pasteFiles(view, [new File(["x"], "image.png", { type: "image/png" })]);
+    const name = /!\[\[([^\]]+)\]\]/.exec(view.state.doc.toString())?.[1];
+
+    await clickSave();
     await waitFor(() =>
-      expect(requests.filter((request) => request.url.startsWith(firstPath))).toEqual([
-        {
-          url: `${firstPath}/upload-url`,
-          method: "POST",
-          body: { type: "image/png", size: 5 },
-        },
-        { url: firstPath, method: "POST", body: null },
-      ]),
+      expect(screen.getByText(`Could not save ${name}. Save again to retry.`)).toBeTruthy(),
     );
-    await waitFor(() =>
-      expect(
-        new Set(requests.filter((request) => request.method === "PUT").map((put) => put.body)),
-      ).toEqual(new Set([first, second, third])),
-    );
+    expect(
+      requests.some((request) => request.url === "/api/admin/logger" && request.method === "POST"),
+    ).toBe(false);
+
+    await clickSave();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Saved" })).toBeTruthy());
+    expect(requests.filter((request) => request.url.endsWith("/upload-url"))).toHaveLength(2);
   });
 
   it("shows ![[name]] images from the server, but not inside code or for notes", async () => {

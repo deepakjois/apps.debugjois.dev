@@ -65,7 +65,7 @@ async function render(target: Target, box: HTMLElement): Promise<void> {
       const image = box.appendChild(document.createElement("img"));
       image.alt = "";
       const load = loaded(image);
-      image.src = await imageSource(target.name);
+      image.src = imageSource(target.name);
       return load;
     }
     case "youtube": {
