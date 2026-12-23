@@ -91,6 +91,16 @@ test("text pasted on an empty line is quoted, line by line, as is", () => {
   assert.equal(plan("words", { lineAfter: " after" }), null);
   assert.equal(plan("   \n "), null);
   assert.equal(quoteBlock("> already quoted"), "> > already quoted");
+  // After a quote marker already on the line, the rest of the lines join the quote.
+  assert.deepEqual(plan("One\nTwo\n\nThree", { lineBefore: "> " }), {
+    kind: "inline",
+    text: "One\n> Two\n>\n> Three",
+  });
+  assert.deepEqual(plan("One\nTwo", { lineBefore: "  >>" }), {
+    kind: "inline",
+    text: "One\n  >> Two",
+  });
+  assert.equal(plan("One\nTwo", { lineBefore: "> ", lineAfter: " rest" }), null);
 });
 
 test("images win over a URL, but not over real text", () => {

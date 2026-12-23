@@ -49,11 +49,18 @@ export function planPaste({
     return { kind: "inline", text: markdownLink(selected, trimmed) };
   }
 
+  if (trimmed && !lineAfter.trim() && QUOTE_MARKER.test(lineBefore)) {
+    // The line already starts the quote, as after Enter on a quoted line.
+    const marker = `${lineBefore.trimEnd()} `;
+    return { kind: "inline", text: quoteBlock(text, marker).slice(marker.length) };
+  }
   if (trimmed && !lineBefore.trim() && !lineAfter.trim()) {
     return { kind: "block", text: quoteBlock(text) };
   }
   return null;
 }
+
+const QUOTE_MARKER = /^[ \t]*(?:>[ \t]?)+$/;
 
 export function parseHttpUrl(text: string): URL | null {
   if (!text || /\s/.test(text)) return null;
@@ -115,14 +122,15 @@ function linkDestination(url: string): string {
   return depth === 0 ? safe : `<${safe}>`;
 }
 
-// Quotes every line as is. Blank lines become a bare ">" so the paragraphs
-// stay in one quote; blank lines at the start and end are dropped.
-export function quoteBlock(text: string): string {
+// Quotes every line as is with `marker`. Blank lines become the bare marker so
+// the paragraphs stay in one quote; blank lines at the start and end are
+// dropped.
+export function quoteBlock(text: string, marker = "> "): string {
   return text
     .replace(/\r\n?/g, "\n")
     .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, "")
     .split("\n")
-    .map((line) => (line.trim() ? `> ${line}` : ">"))
+    .map((line) => (line.trim() ? `${marker}${line}` : marker.trimEnd()))
     .join("\n");
 }
 
