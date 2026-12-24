@@ -4,7 +4,7 @@ import {
   cellAspect,
   exportCellSize,
   initialSheetState,
-  renderSheetPng,
+  renderSheet,
   sheetReducer,
   type SheetAction,
 } from "./sheet";
@@ -78,11 +78,11 @@ export function ContactSheet() {
     dispatch({ type: "clear" });
   }
 
-  async function exportPng() {
+  async function exportMeme() {
     if (!images.length || rendering) return;
     setRendering(true);
     try {
-      const blob = await renderSheetPng(state);
+      const blob = await renderSheet(state);
       const cell = exportCellSize(images);
       setPreview({ url: URL.createObjectURL(blob), width: cols * cell.w, height: rows * cell.h });
     } finally {
@@ -267,7 +267,7 @@ export function ContactSheet() {
           {images.length} still{images.length === 1 ? "" : "s"} in this episode
         </span>
         <div className="spacer" />
-        <button type="button" className="export" disabled={!has || rendering} onClick={exportPng}>
+        <button type="button" className="export" disabled={!has || rendering} onClick={exportMeme}>
           {rendering ? "Rolling…" : "▶ Make the meme"}
         </button>
       </footer>
@@ -313,11 +313,11 @@ function PreviewModal({ preview, onClose }: { preview: Preview; onClose: () => v
             {width} × {height}
           </span>
           <div className="spacer" />
-          <a className="iconbtn" href={url} download="tv-meme.png" title="Download PNG">
+          <a className="iconbtn" href={url} download="tv-meme.jpg" title="Download JPEG">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" />
             </svg>
-            <span className="sr">Download PNG</span>
+            <span className="sr">Download JPEG</span>
           </a>
           <button
             type="button"

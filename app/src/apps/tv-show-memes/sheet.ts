@@ -22,6 +22,9 @@ export type SheetAction =
 
 const MAX_GRID = 12;
 const EXPORT_CELL_CAP = 1600;
+// JPEG, not WebP: Safari's canvas has no WebP encoder and silently returns PNG.
+// At 0.9 a 1×3 sheet of 1600 px stills is ~10× smaller than PNG with no visible loss on subtitles.
+const EXPORT_JPEG_QUALITY = 0.9;
 
 export const initialSheetState: SheetState = { images: [], cols: 3, rows: 1 };
 
@@ -111,7 +114,7 @@ function drawCover(
   ctx.drawImage(im.el, (im.w - sw) / 2, (im.h - sh) / 2, sw, sh, dx, dy, dw, dh);
 }
 
-export function renderSheetPng({ images, cols, rows }: SheetState): Promise<Blob> {
+export function renderSheet({ images, cols, rows }: SheetState): Promise<Blob> {
   const cell = exportCellSize(images);
   const canvas = document.createElement("canvas");
   canvas.width = cols * cell.w;
@@ -128,8 +131,9 @@ export function renderSheetPng({ images, cols, rows }: SheetState): Promise<Blob
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("PNG encoding failed"))),
-      "image/png",
+      (blob) => (blob ? resolve(blob) : reject(new Error("JPEG encoding failed"))),
+      "image/jpeg",
+      EXPORT_JPEG_QUALITY,
     );
   });
 }

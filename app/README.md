@@ -20,7 +20,7 @@ TanStack Router and Query, Vite, and Nitro. Run the commands below from `app/` u
   `/admin` checks for a session.
 
 - `/tv-show-memes` lays images out in a borderless contact-sheet grid and
-  exports it as one PNG. Images come from the file picker, drag and drop, or
+  exports it as one JPEG at quality 0.9, with empty cells left black. Images come from the file picker, drag and drop, or
   paste, and drag to reorder. Everything runs in the browser with no network
   calls.
 - `/site-search` searches every entry of the daily log on `www.debugjois.dev`
