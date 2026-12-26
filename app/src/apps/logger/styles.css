@@ -31,6 +31,8 @@ html:has(.logger) {
   inset: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  /* An auto column grows to fit a long save error, which pushes Save off the screen. */
+  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top);
   background: var(--bg);
@@ -68,22 +70,28 @@ html:has(.logger) {
   white-space: nowrap;
 }
 
+/* A zero basis gives the actions only the room the date leaves. */
 .logger-actions {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   min-width: 0;
 }
 
 .logger-save-message {
+  display: -webkit-box;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   color: var(--pink);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 16px;
+  text-align: right;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .logger-save-button {
