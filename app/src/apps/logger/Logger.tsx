@@ -45,24 +45,24 @@ export function Logger() {
 function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
   const parent = useRef<HTMLElement>(null);
   const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const attach = useRef<() => void>(undefined);
   const [title, setTitle] = useState(initialNote.title);
   const [contents, setContents] = useState(initialNote.contents);
   const [savedContents, setSavedContents] = useState(initialNote.contents);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  useEffect(
-    () =>
-      parent.current
-        ? createLoggerEditor(
-            parent.current,
-            initialNote.title.replace(/\.md$/, ""),
-            initialNote.contents,
-            setContents,
-          )
-        : undefined,
-    [initialNote],
-  );
+  useEffect(() => {
+    if (!parent.current) return;
+    const editor = createLoggerEditor(
+      parent.current,
+      initialNote.title.replace(/\.md$/, ""),
+      initialNote.contents,
+      setContents,
+    );
+    attach.current = editor.attach;
+    return editor.destroy;
+  }, [initialNote]);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   const save = useMutation({
@@ -96,6 +96,24 @@ function LoggerEditor({ initialNote }: { initialNote: LoggerNote }) {
         <h1 className="logger-title">{title}</h1>
         <div className="logger-actions">
           {saveError ? <p className="logger-save-message">{saveError}</p> : null}
+          <button
+            aria-label="Attach image"
+            className="logger-attach-button"
+            onClick={() => attach.current?.()}
+            title="Attach image"
+            type="button"
+          >
+            <svg aria-hidden="true" height="18" viewBox="0 0 24 24" width="18">
+              <path
+                d="M20.5 11.5 12.3 19.7a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.6"
+              />
+            </svg>
+          </button>
           <button
             className={`logger-save-button is-${saveState}`}
             disabled={!isDirty || saveState === "saving"}

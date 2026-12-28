@@ -11,6 +11,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { attachments } from "./attach";
 import { pasteHandling } from "./paste";
 
 // Class names only; styles.css holds the colors.
@@ -73,13 +74,15 @@ function headingDecorations(view: EditorView): DecorationSet {
 }
 
 // Opens an editor on the note for `date` inside `parent`, calls `onChange`
-// with the text after every edit, and returns a function that closes it.
+// with the text after every edit, and returns functions that close it and
+// that picks images to attach after the cursor's line.
 export function createLoggerEditor(
   parent: HTMLElement,
   date: string,
   contents: string,
   onChange: (contents: string) => void,
-): () => void {
+): { destroy: () => void; attach: () => void } {
+  const attach = attachments(date);
   const view = new EditorView({
     parent,
     doc: contents,
@@ -90,6 +93,7 @@ export function createLoggerEditor(
       syntaxHighlighting(highlightStyle),
       headingLines,
       pasteHandling(date),
+      attach.extensions,
       EditorView.lineWrapping,
       // CodeMirror turns these off by default; prose on a phone needs them.
       EditorView.contentAttributes.of({
@@ -105,5 +109,5 @@ export function createLoggerEditor(
 
   view.focus();
 
-  return () => view.destroy();
+  return { destroy: () => view.destroy(), attach: () => attach.attach(view) };
 }

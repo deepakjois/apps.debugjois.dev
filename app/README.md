@@ -40,7 +40,10 @@ TanStack Router and Query, Vite, and Nitro. Run the commands below from `app/` u
   uploads them to the `attachments` folder beside the daily notes before it
   saves the note, skipping any whose embed was deleted. If an image fails,
   the note is not saved, and the next Save retries. Until then the image lives
-  only in the open page. The editor shows every `![[…]]` image from that
+  only in the open page. The paperclip beside Save picks image files, and
+  images can be dropped on the note; both add the same embeds after the
+  paragraph they land on, keeping the file as is, so an animated WebP or GIF
+  stays animated. The editor shows every `![[…]]` image from that
   folder. Images bypass Lambda's 6 MB payload limit: the browser uploads to a
   presigned S3 URL and the backend moves the file into Drive, and
   `/api/admin/logger/images/<name>` redirects to a presigned copy. YouTube and

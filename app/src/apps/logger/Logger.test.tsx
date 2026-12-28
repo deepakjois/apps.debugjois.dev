@@ -216,6 +216,24 @@ describe("Logger", () => {
     });
   });
 
+  it("attaches images picked with the paperclip after the cursor's line, never inside it", async () => {
+    mockServer("First line here.\nSecond line.\n");
+    renderLogger();
+    const view = await openEditor();
+    view.dispatch({ selection: { anchor: "First".length } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Attach image" }));
+    const input = document.querySelector<HTMLInputElement>(".logger-attach-input")!;
+    const image = new File(["gif"], "loop.webp", { type: "image/webp" });
+    const notes = new File(["text"], "notes.txt", { type: "text/plain" });
+    Object.defineProperty(input, "files", { value: [notes, image], configurable: true });
+    fireEvent.change(input);
+
+    const name = /!\[\[([^\]]+)\]\]/.exec(view.state.doc.toString())?.[1];
+    expect(name).toMatch(/^2026-12-22-[a-z0-9]{6}\.webp$/);
+    expect(view.state.doc.toString()).toBe(`First line here.\n\n![[${name}]]\n\nSecond line.\n`);
+  });
+
   it("keeps the note unsaved when an image fails to upload", async () => {
     const requests = mockServer(note.contents, 1);
     renderLogger();

@@ -50,11 +50,15 @@ function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boo
   });
   if (!plan) return false;
 
-  const text = plan.kind === "images" ? imageEmbeds(images, date, state.doc.toString()) : plan.text;
-  const insert =
-    plan.kind === "inline" ? text : asBlock(state.sliceDoc(0, from), state.sliceDoc(to), text);
-
   event.preventDefault();
+  if (plan.kind === "images") {
+    attachFiles(view, images, date, from, to);
+    return true;
+  }
+  const insert =
+    plan.kind === "inline"
+      ? plan.text
+      : asBlock(state.sliceDoc(0, from), state.sliceDoc(to), plan.text);
   view.dispatch({
     changes: { from, to, insert },
     selection: { anchor: from + insert.length },
@@ -65,11 +69,27 @@ function handlePaste(event: ClipboardEvent, view: EditorView, date: string): boo
   return true;
 }
 
-// ![[name]] for each image, each name unlike any in the note or this paste.
-function imageEmbeds(images: File[], date: string, note: string): string {
+// Replaces `from`..`to` with a block of ![[name]] embeds, one per file, each
+// name unlike any in the note or this batch.
+export function attachFiles(
+  view: EditorView,
+  files: File[],
+  date: string,
+  from: number,
+  to: number,
+) {
+  const { state } = view;
   const embeds: string[] = [];
-  for (const image of images) embeds.push(attachImage(image, date, note + embeds.join("")));
-  return embeds.join("\n\n");
+  for (const file of files) {
+    embeds.push(attachImage(file, date, state.doc.toString() + embeds.join("")));
+  }
+  const insert = asBlock(state.sliceDoc(0, from), state.sliceDoc(to), embeds.join("\n\n"));
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    scrollIntoView: true,
+    userEvent: "input.paste",
+  });
 }
 
 // Shows "..." inside a pasted [](url) while its title loads. It is a widget,
