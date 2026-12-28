@@ -175,10 +175,18 @@ function embedDecorations(state: EditorState): DecorationSet {
     const line = state.doc.lineAt(from);
     const alone = to <= line.to && line.text.trim() === state.sliceDoc(from, to);
     const editing = state.selection.ranges.some((r) => r.from <= line.to && r.to >= line.from);
+    const end = state.doc.lineAt(to).to;
+    // Below the line, the widget starts the next line rather than ending this
+    // one: CodeMirror drops a line break after each keystroke typed in front
+    // of a block widget at the end of a line.
+    const below =
+      end < state.doc.length
+        ? Decoration.widget({ widget, block: true, side: -1 }).range(end + 1)
+        : Decoration.widget({ widget, block: true, side: 1 }).range(end);
     decorations.push(
       alone && !editing
         ? Decoration.replace({ widget, block: true }).range(line.from, line.to)
-        : Decoration.widget({ widget, block: true, side: 1 }).range(state.doc.lineAt(to).to),
+        : below,
     );
   }
   return Decoration.set(decorations, true);
