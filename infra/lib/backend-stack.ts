@@ -3,15 +3,10 @@ import * as events from "aws-cdk-lib/aws-events";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as s3 from "aws-cdk-lib/aws-s3";
-import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
 
-const deepgramAPIKeySecretName = "apps-debugjois-dev/deepgram-api-key";
-// Created outside this stack (see infra README) so the Lambda's dynamic
-// reference never resolves a new, still-empty secret on first deploy.
-const minifluxAPITokenSecretName = "apps-debugjois-dev/miniflux-api-token";
-const deepgramParameter = `/${deepgramAPIKeySecretName}`;
-const minifluxParameter = `/${minifluxAPITokenSecretName}`;
+const deepgramParameter = "/apps-debugjois-dev/deepgram-api-key";
+const minifluxParameter = "/apps-debugjois-dev/miniflux-api-token";
 const transcriptBucketArn = "arn:aws:s3:::debugjois-dev-site";
 
 export class AppDebugJoisDevBackendStack extends cdk.Stack {
@@ -23,16 +18,6 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
         "Immutable ECR image URI for the backend Lambda, for example repo@sha256:...",
       type: "String",
     });
-
-    const deepgramAPIKeySecret = new secretsmanager.CfnSecret(
-      this,
-      "DeepgramAPIKeySecret",
-      {
-        description: "Deepgram API key for the apps.debugjois.dev backend",
-        name: deepgramAPIKeySecretName,
-      },
-    );
-    deepgramAPIKeySecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
 
     const transcriptBucket = s3.Bucket.fromBucketArn(
       this,
@@ -91,11 +76,9 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
       description: "apps.debugjois.dev backend Lambda",
       environment: {
         variables: {
-          DEEPGRAM_API_KEY: `{{resolve:secretsmanager:${deepgramAPIKeySecretName}}}`,
           DEEPGRAM_API_KEY_PARAMETER: deepgramParameter,
           GOOGLE_APPLICATION_CREDENTIALS: "/gcp-credentials.json",
           LOGGER_IMAGES_BUCKET: loggerImagesBucket.bucketName,
-          MINIFLUX_API_TOKEN: `{{resolve:secretsmanager:${minifluxAPITokenSecretName}}}`,
           MINIFLUX_API_TOKEN_PARAMETER: minifluxParameter,
         },
       },
@@ -104,7 +87,6 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
       role: backendRole.roleArn,
       timeout: 900,
     });
-    backendLambda.node.addDependency(deepgramAPIKeySecret);
 
     new iam.Policy(this, "BackendLambdaSelfInvokePolicy", {
       roles: [backendRole],
@@ -161,18 +143,6 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
     new cdk.CfnOutput(this, "BackendLambdaRoleArn", {
       value: backendRole.roleArn,
       description: "Backend Lambda execution role ARN",
-    });
-    new cdk.CfnOutput(this, "DeepgramAPIKeySecretArn", {
-      value: deepgramAPIKeySecret.attrId,
-      description: "Secrets Manager ARN for the Deepgram API key",
-    });
-    new cdk.CfnOutput(this, "DeepgramAPIKeySecretName", {
-      value: deepgramAPIKeySecretName,
-      description: "Secrets Manager name for the Deepgram API key",
-    });
-    new cdk.CfnOutput(this, "MinifluxAPITokenSecretName", {
-      value: minifluxAPITokenSecretName,
-      description: "Secrets Manager name for the Miniflux API token",
     });
   }
 }

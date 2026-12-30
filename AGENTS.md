@@ -127,8 +127,8 @@ stack outputs with `aws cloudformation describe-stacks`, not from memory.
   credentials never reach the browser.
 - **Generated files.** TanStack Router writes `app/src/routeTree.gen.ts`. Never
   edit it by hand.
-- **Secrets.** Never commit `.env` files. Runtime secrets live in Secrets
-  Manager and reach Lambdas through CloudFormation dynamic references. The
+- **Secrets.** Never commit `.env` files. Pass SSM Parameter Store names to
+  Lambdas and read SecureStrings at runtime with a 60-second cache. The
   `backend/gcp-credentials*.json` files are non-secret federation configs.
 - **Dependencies.** `app/` and `infra/` each own a lockfile. Install with
   `npm ci`. npm install scripts need an `allowScripts` entry in that project's

@@ -21,8 +21,8 @@ assets are not used.
 | `AppsDebugJoisDevAccessStack`      | `us-west-2` | The CloudFormation service role and the GitHub Actions OIDC role for this repo's `main` branch                     |
 | `AppsDebugJoisDevArtifactStack`    | `us-west-2` | The versioned S3 bucket for Lambda zip artifacts and the ECR repository for backend images                         |
 | `AppsDebugJoisDevCertificateStack` | `us-east-1` | The ACM certificate for `apps.debugjois.dev`                                                                       |
-| `AppDebugJoisDevBackendStack`      | `us-west-2` | The Go backend Lambda, its role, the Deepgram API key secret, and the daily EventBridge rule for Miniflux          |
-| `AppsDebugJoisDevSiteStack`        | `us-west-2` | The static asset bucket, Nitro Lambda, API Gateway, CloudFront, Route53 records, LinkPreview and session secrets   |
+| `AppDebugJoisDevBackendStack`      | `us-west-2` | The Go backend Lambda, its role, and the daily EventBridge rule for Miniflux                                      |
+| `AppsDebugJoisDevSiteStack`        | `us-west-2` | The static asset bucket, Nitro Lambda, API Gateway, CloudFront, and Route53 records                                |
 
 The GitHub OIDC identity provider is managed outside the access stack, because
 an AWS account allows one provider per issuer. The stack references it by ARN.
@@ -129,46 +129,14 @@ image with no API Gateway. The app and the CLIs invoke it directly. The
 [backend README](../backend/README.md#direct-invocation-actions) lists the
 actions.
 
-The Lambda receives `DEEPGRAM_API_KEY` and `MINIFLUX_API_TOKEN` through
-CloudFormation Secrets Manager dynamic references, writes transcripts to the
-existing `debugjois-dev-site` bucket, and uses Google Drive for the daily-log
-actions.
+The Lambda writes transcripts to the existing `debugjois-dev-site` bucket
+and uses Google Drive for the daily-log actions.
 
 The stack also creates the private logger images bucket, output as
 `LoggerImagesBucketName`. Logger images pass through it between browsers and
 Drive on presigned URLs, because they outgrow Lambda's 6 MB payloads. Its CORS
 rule allows `PUT` from any origin, so local and portal dev servers can upload;
 each presigned URL authorizes one upload. Objects expire after seven days.
-
-### Secrets
-
-The stack creates the retained `apps-debugjois-dev/deepgram-api-key` secret
-with no value. Set it, then redeploy the backend stack so the Lambda
-environment picks it up:
-
-```bash
-aws secretsmanager put-secret-value \
-  --region us-west-2 \
-  --secret-id apps-debugjois-dev/deepgram-api-key \
-  --secret-string 'your-deepgram-api-key'
-```
-
-The stack does not create the Miniflux secret. A stack-created secret would
-still be empty when the Lambda's dynamic reference resolves on first deploy.
-Create it once before the first backend deploy. Deploys fail while it is
-missing:
-
-```bash
-aws secretsmanager create-secret \
-  --region us-west-2 \
-  --name apps-debugjois-dev/miniflux-api-token \
-  --description 'Miniflux API token for the apps.debugjois.dev backend' \
-  --secret-string 'your-miniflux-api-token'
-```
-
-Rotate it with
-`aws secretsmanager put-secret-value --secret-id apps-debugjois-dev/miniflux-api-token --secret-string '...'`,
-then redeploy the backend stack.
 
 ### Daily Miniflux run
 
@@ -208,36 +176,30 @@ The site stack sets `BACKEND_LAMBDA_FUNCTION_NAME` on the Nitro Lambda and
 grants its role `lambda:InvokeFunction` on the backend Lambda ARN derived from
 that name.
 
+## Secrets
+
+Before the first deploy, create these Standard `SecureString` parameters in
+SSM Parameter Store in `us-west-2` using the AWS managed key `alias/aws/ssm`.
+The stacks pass only the names to Lambda. They do not own the parameters, so
+deleting a stack leaves its values intact.
+
+| Lambda | Environment variable | Parameter name |
+| --- | --- | --- |
+| Backend | `DEEPGRAM_API_KEY_PARAMETER` | `/apps-debugjois-dev/deepgram-api-key` |
+| Backend | `MINIFLUX_API_TOKEN_PARAMETER` | `/apps-debugjois-dev/miniflux-api-token` |
+| Site | `LINKPREVIEW_API_KEY_PARAMETER` | `/apps-debugjois-dev/linkpreview-api-key` |
+| Site | `ADMIN_SESSION_SECRET_PARAMETER` | `/apps-debugjois-dev/admin-session-secret` |
+
+Each role can call `ssm:GetParameter` only on its two parameters. Each Lambda
+process reads values on demand and caches them for 60 seconds. To rotate a
+value, edit the existing SecureString in Parameter Store. No deploy is needed.
+Allow a minute before revoking an old API credential. LinkPreview expects a
+32-character key. Use a random signing key of at least 32 characters for admin
+sessions. Changing it signs out all browsers as the caches refresh.
+
 ## Notes
 
 - The hosted zone is `debugjois.dev`. The app domain is `apps.debugjois.dev`.
-- The site stack creates the retained `apps-debugjois-dev/linkpreview-api-key`
-  secret for the logger's URL title lookup. Set or rotate it with:
-
-  ```bash
-  aws secretsmanager put-secret-value \
-    --region us-west-2 \
-    --secret-id apps-debugjois-dev/linkpreview-api-key \
-    --secret-string 'your-linkpreview-api-key'
-  ```
-
-  Redeploy the site stack afterward. The Lambda environment variable comes
-  from a versionless dynamic reference, so it refreshes only on deploy.
-
-- The site stack also creates `apps-debugjois-dev/admin-session-secret` with a
-  generated 64-character value. The Nitro Lambda receives it as
-  `ADMIN_SESSION_SECRET` and signs admin session cookies with it. Rotating it
-  signs out every browser:
-
-  ```bash
-  aws secretsmanager put-secret-value \
-    --region us-west-2 \
-    --secret-id apps-debugjois-dev/admin-session-secret \
-    --secret-string "$(openssl rand -hex 32)"
-  ```
-
-  Redeploy the site stack afterward, for the same reason as above.
-
 - Frontend Lambda artifacts live in a versioned S3 bucket. The site stack is
   deployed with both the object key and the object version.
 - Backend Lambda images live in the `apps-debugjois-dev-backend` ECR
