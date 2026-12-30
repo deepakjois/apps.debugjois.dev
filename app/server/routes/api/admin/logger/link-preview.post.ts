@@ -1,6 +1,7 @@
 import { createError, readBody } from "nitro/h3";
 import type { LoggerLinkPreview } from "#/apps/logger/contract";
 import { defineAdminHandler } from "../../../../core/adminHandler";
+import { readSecret } from "../../../../core/secret";
 
 const LINK_PREVIEW_API_URL = "https://api.linkpreview.net/";
 
@@ -11,11 +12,7 @@ export default defineAdminHandler(async (event): Promise<LoggerLinkPreview> => {
     throw createError({ statusCode: 400, statusMessage: "A valid HTTP or HTTPS URL is required." });
   }
 
-  const apiKey = process.env.LINKPREVIEW_API_KEY?.trim() ?? "";
-  if (apiKey.length !== 32) {
-    throw new Error("LINKPREVIEW_API_KEY must be set to a 32-character key.");
-  }
-
+  const apiKey = await readSecret("LINKPREVIEW_API_KEY");
   const response = await fetch(`${LINK_PREVIEW_API_URL}?q=${encodeURIComponent(url)}`, {
     headers: { "X-Linkpreview-Api-Key": apiKey },
   });

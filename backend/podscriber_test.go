@@ -90,7 +90,7 @@ func TestQueueRejectsUnsupportedSourcesBeforeFetching(t *testing.T) {
 		t.Fatalf("fetched %s for an unsupported source", r.URL)
 		return nil, nil
 	})}
-	newMinifluxClient = func() (*miniflux.Client, error) {
+	newMinifluxClient = func(context.Context) (*miniflux.Client, error) {
 		return miniflux.New(miniflux.Config{BaseURL: "https://reader.example.com", Token: "secret", HTTPClient: noNetwork})
 	}
 
@@ -106,10 +106,10 @@ func TestQueueRejectsUnsupportedSourcesBeforeFetching(t *testing.T) {
 		}
 	}
 
-	t.Setenv(miniflux.TokenEnv, "")
+	t.Setenv("MINIFLUX_API_TOKEN_PARAMETER", "")
 	newMinifluxClient = oldClient
 	_, err := handleQueuePodcastTranscription(context.Background(), queuePodcastTranscriptionRequest{Text: "https://reader.miniflux.app/starred/entry/7"})
-	if !errors.Is(err, errUnsupportedQueueSource) || !strings.Contains(err.Error(), miniflux.TokenEnv) {
+	if !errors.Is(err, errUnsupportedQueueSource) || !strings.Contains(err.Error(), "MINIFLUX_API_TOKEN_PARAMETER") {
 		t.Fatalf("unconfigured Miniflux error = %v", err)
 	}
 }
@@ -145,7 +145,7 @@ func TestQueueMinifluxStarredLoop(t *testing.T) {
 		newMinifluxClient, newSelfQueueDispatcher, invokePodcastWorker, transcriptExists = oldClient, oldDispatcher, oldInvoke, oldExists
 		transcribePodcast, persistPodcastTranscript, unstarMinifluxEntry = oldTranscribe, oldPersist, oldUnstar
 	})
-	newMinifluxClient = func() (*miniflux.Client, error) {
+	newMinifluxClient = func(context.Context) (*miniflux.Client, error) {
 		return miniflux.New(miniflux.Config{BaseURL: server.URL, Token: "secret"})
 	}
 	var selfPayloads []string

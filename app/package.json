@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-lambda": "^3.1197.0",
+    "@aws-sdk/client-ssm": "^3.1198.0",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",

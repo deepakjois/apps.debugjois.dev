@@ -105,11 +105,19 @@ type completedTranscriptPublisher interface {
 }
 
 var (
-	extractPodcast      = extractQueueSource
-	newMinifluxClient   = func() (*miniflux.Client, error) { return miniflux.NewFromEnv(nil) }
+	deepgramKey       = cachedSecret{env: "DEEPGRAM_API_KEY_PARAMETER"}
+	minifluxToken     = cachedSecret{env: "MINIFLUX_API_TOKEN_PARAMETER"}
+	extractPodcast    = extractQueueSource
+	newMinifluxClient = func(ctx context.Context) (*miniflux.Client, error) {
+		token, err := minifluxToken.read(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return miniflux.New(miniflux.Config{BaseURL: os.Getenv(miniflux.BaseURLEnv), Token: token})
+	}
 	invokePodcastWorker = invokeSelfForPodcastTranscription
 	unstarMinifluxEntry = func(ctx context.Context, entryURL string) error {
-		client, err := newMinifluxClient()
+		client, err := newMinifluxClient(ctx)
 		if err != nil {
 			return err
 		}
@@ -135,7 +143,11 @@ var (
 		return starred.LambdaDispatcher(awslambda.NewFromConfig(cfg), functionName), nil
 	}
 	transcribePodcast = func(ctx context.Context, input podscriber.TranscriptionInput) (podscriber.TranscriptionResult, error) {
-		client, err := deepgram.New(os.Getenv("DEEPGRAM_API_KEY"))
+		key, err := deepgramKey.read(ctx)
+		if err != nil {
+			return podscriber.TranscriptionResult{}, err
+		}
+		client, err := deepgram.New(key)
 		if err != nil {
 			return podscriber.TranscriptionResult{}, err
 		}
@@ -177,7 +189,7 @@ var errUnsupportedQueueSource = errors.New("unsupported Lambda transcription sou
 
 func extractQueueSource(ctx context.Context, text string) (podscriber.TranscriptionInput, error) {
 	extractors := []resolvers.Extractor{podcastaddict.New(nil)}
-	client, minifluxErr := newMinifluxClient()
+	client, minifluxErr := newMinifluxClient(ctx)
 	if minifluxErr == nil {
 		extractors = append(extractors, miniflux.NewExtractor(client))
 	}
@@ -222,7 +234,7 @@ func handleQueuePodcastTranscription(ctx context.Context, request queuePodcastTr
 }
 
 func handleQueueMinifluxStarred(ctx context.Context, request queueMinifluxStarredRequest) (json.RawMessage, error) {
-	client, err := newMinifluxClient()
+	client, err := newMinifluxClient(ctx)
 	if err != nil {
 		return nil, err
 	}

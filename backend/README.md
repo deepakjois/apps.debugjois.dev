@@ -310,8 +310,7 @@ Each direct request includes `"action":"<action-name>"`.
 | `set-transcript-state`            | Takes `location`, a transcript URL from the index, and `state`: `active`, `archived`, or `deleted`. Rereads the index, unarchives, archives, or removes that item, and writes the index on its ETag, retrying once on a conflict. Then removes a deleted item's transcript object. Returns the updated `{"transcripts":[...]}`                    |
 
 The queue accepts only Podcast Addict and Miniflux entry URLs, not YouTube or
-direct audio URLs. Miniflux requires `MINIFLUX_API_TOKEN` in the Lambda
-environment. The queue sends
+direct audio URLs. The queue sends
 `{"action":"process-podcast-transcription","podcast":{...}}` to the same
 function. The worker and the completed-result action always publish, and a
 publishing failure fails the invocation so that AWS can retry. The Lambda
@@ -340,8 +339,10 @@ config at `/gcp-credentials.json`. It contains neither the local YouTube
 download tools nor Google service-account keys.
 
 The backend stack sets `GOOGLE_APPLICATION_CREDENTIALS=/gcp-credentials.json`
-and `LOGGER_IMAGES_BUCKET`, the private bucket that stages logger images, and
-injects `DEEPGRAM_API_KEY` and `MINIFLUX_API_TOKEN` from Secrets Manager.
+and `LOGGER_IMAGES_BUCKET`, the private bucket that stages logger images.
+`DEEPGRAM_API_KEY_PARAMETER` and `MINIFLUX_API_TOKEN_PARAMETER` name the
+SSM SecureStrings the Lambda reads with `ssm:GetParameter`. It caches each
+value for 60 seconds. Local CLIs still use the API key and token directly.
 Lambda provides ambient AWS credentials and region and
 `AWS_LAMBDA_FUNCTION_NAME` for self-invocation. The role needs self-invoke,
 transcript S3 access, read and write access to the logger images bucket, and the Google federation provider must authorize that

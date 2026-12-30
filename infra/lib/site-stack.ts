@@ -14,6 +14,8 @@ import { Construct } from "constructs";
 
 const linkPreviewAPIKeySecretName = "apps-debugjois-dev/linkpreview-api-key";
 const adminSessionSecretName = "apps-debugjois-dev/admin-session-secret";
+const linkPreviewParameter = `/${linkPreviewAPIKeySecretName}`;
+const adminSessionParameter = `/${adminSessionSecretName}`;
 
 export interface AppsDebugJoisDevSiteStackProps extends cdk.StackProps {
   domainName: string;
@@ -79,6 +81,7 @@ export class AppsDebugJoisDevSiteStack extends cdk.Stack {
       name: adminSessionSecretName,
       generateSecretString: { excludePunctuation: true, passwordLength: 64 },
     });
+    adminSessionSecret.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
 
     const siteBucket = new s3.Bucket(this, "StaticAssetsBucket", {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -98,7 +101,9 @@ export class AppsDebugJoisDevSiteStack extends cdk.Stack {
       environment: {
         BACKEND_LAMBDA_FUNCTION_NAME: backendLambdaFunctionName.valueAsString,
         ADMIN_SESSION_SECRET: `{{resolve:secretsmanager:${adminSessionSecretName}}}`,
+        ADMIN_SESSION_SECRET_PARAMETER: adminSessionParameter,
         LINKPREVIEW_API_KEY: `{{resolve:secretsmanager:${linkPreviewAPIKeySecretName}}}`,
+        LINKPREVIEW_API_KEY_PARAMETER: linkPreviewParameter,
       },
       handler: "server/index.handler",
       memorySize: 1024,
@@ -108,6 +113,15 @@ export class AppsDebugJoisDevSiteStack extends cdk.Stack {
     });
     siteLambda.node.addDependency(linkPreviewAPIKeySecret);
     siteLambda.node.addDependency(adminSessionSecret);
+
+    siteLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:GetParameter"],
+        resources: [adminSessionParameter, linkPreviewParameter].map((name) =>
+          this.formatArn({ service: "ssm", resource: `parameter${name}` }),
+        ),
+      }),
+    );
 
     siteLambda.addToRolePolicy(
       new iam.PolicyStatement({

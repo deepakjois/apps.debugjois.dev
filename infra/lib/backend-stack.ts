@@ -10,6 +10,8 @@ const deepgramAPIKeySecretName = "apps-debugjois-dev/deepgram-api-key";
 // Created outside this stack (see infra README) so the Lambda's dynamic
 // reference never resolves a new, still-empty secret on first deploy.
 const minifluxAPITokenSecretName = "apps-debugjois-dev/miniflux-api-token";
+const deepgramParameter = `/${deepgramAPIKeySecretName}`;
+const minifluxParameter = `/${minifluxAPITokenSecretName}`;
 const transcriptBucketArn = "arn:aws:s3:::debugjois-dev-site";
 
 export class AppDebugJoisDevBackendStack extends cdk.Stack {
@@ -49,6 +51,14 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
     });
 
     transcriptBucket.grantReadWrite(backendRole);
+    backendRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:GetParameter"],
+        resources: [deepgramParameter, minifluxParameter].map((name) =>
+          this.formatArn({ service: "ssm", resource: `parameter${name}` }),
+        ),
+      }),
+    );
 
     // Logger images pass through here between browsers and Google Drive, by
     // presigned URLs, because they outgrow Lambda's 6 MB payloads. Every
@@ -82,9 +92,11 @@ export class AppDebugJoisDevBackendStack extends cdk.Stack {
       environment: {
         variables: {
           DEEPGRAM_API_KEY: `{{resolve:secretsmanager:${deepgramAPIKeySecretName}}}`,
+          DEEPGRAM_API_KEY_PARAMETER: deepgramParameter,
           GOOGLE_APPLICATION_CREDENTIALS: "/gcp-credentials.json",
           LOGGER_IMAGES_BUCKET: loggerImagesBucket.bucketName,
           MINIFLUX_API_TOKEN: `{{resolve:secretsmanager:${minifluxAPITokenSecretName}}}`,
+          MINIFLUX_API_TOKEN_PARAMETER: minifluxParameter,
         },
       },
       memorySize: 1024,

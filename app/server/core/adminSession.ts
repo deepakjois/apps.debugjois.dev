@@ -6,6 +6,7 @@ import {
   verifyGoogleIdToken,
   type VerifyGoogleIdToken,
 } from "./googleIdToken";
+import { readSecret } from "./secret";
 
 export const AUTH_COOKIE_NAME = "apps_debugjois_dev_admin_session";
 
@@ -34,20 +35,14 @@ function getDevelopmentAdminSession(): AdminSession | null {
     : null;
 }
 
-function sessionKey(): Uint8Array {
-  const secret = process.env.ADMIN_SESSION_SECRET?.trim() ?? "";
-
-  if (secret.length >= 32) {
-    return new TextEncoder().encode(secret);
-  }
-
+async function sessionKey(): Promise<Uint8Array> {
+  const secret = await readSecret("ADMIN_SESSION_SECRET");
   if (import.meta.env.DEV && !secret) {
     // Sessions then last until the dev server restarts.
     developmentSessionKey ??= crypto.getRandomValues(new Uint8Array(32));
     return developmentSessionKey;
   }
-
-  throw new Error("ADMIN_SESSION_SECRET must be set to at least 32 characters.");
+  return new TextEncoder().encode(secret);
 }
 
 export async function readAdminSession(event: H3Event): Promise<AdminSession | null> {
@@ -61,7 +56,7 @@ export async function readAdminSession(event: H3Event): Promise<AdminSession | n
     return null;
   }
 
-  const key = sessionKey();
+  const key = await sessionKey();
   const payload = await jwtVerify(token, key, { algorithms: ["HS256"] }).then(
     (result) => result.payload,
     () => null,
@@ -104,7 +99,7 @@ async function issueSessionCookie(event: H3Event, session: AdminSession): Promis
     .setSubject(session.email)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_LIFETIME_SECONDS}s`)
-    .sign(sessionKey());
+    .sign(await sessionKey());
 
   setCookie(event, AUTH_COOKIE_NAME, token, {
     ...ADMIN_SESSION_COOKIE,

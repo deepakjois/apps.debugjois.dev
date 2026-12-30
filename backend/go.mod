@@ -14,6 +14,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.43
 	github.com/aws/aws-sdk-go-v2/service/lambda v1.122.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.4
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.4
 	github.com/aws/smithy-go v1.33.1
 	github.com/deepgram/deepgram-go-sdk/v3 v3.13.0
 	golang.org/x/net v0.65.0

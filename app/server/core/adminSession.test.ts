@@ -1,3 +1,4 @@
+import { SSMClient } from "@aws-sdk/client-ssm";
 import { H3Event, toResponse } from "nitro/h3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -29,6 +30,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe("createAdminSession", () => {
@@ -84,6 +87,26 @@ describe("clearAdminSession", () => {
 });
 
 describe("readAdminSession", () => {
+  it("refreshes the signing key after a minute and retries a failed refresh without expiring the cookie", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubEnv("ADMIN_SESSION_SECRET_PARAMETER", "/test/session");
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ Parameter: { Value: "a".repeat(32) } })
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce({ Parameter: { Value: "b".repeat(32) } });
+    vi.spyOn(SSMClient.prototype, "send").mockImplementation(send);
+
+    const cookie = await signedInCookie();
+    vi.setSystemTime(Date.now() + 59_999);
+    await expect(readAdminSession(apiEvent(cookie))).resolves.toEqual(session);
+    vi.setSystemTime(Date.now() + 1);
+    const event = apiEvent(cookie);
+    await expect(readAdminSession(event)).rejects.toMatchObject({ status: 503 });
+    expect(issuedCookies(event)).toEqual([]);
+    await expect(readAdminSession(apiEvent(cookie))).resolves.toBeNull();
+  });
+
   it("returns null without a cookie", async () => {
     const event = apiEvent();
 

@@ -192,16 +192,21 @@ Admins sign in with Google at `/admin`. The OAuth web client ID lives in
 local Google environment variable is needed. At sign-in the server verifies
 the signed Google ID token and the verified-email allowlist. Google's token
 expires after an hour, so the server then issues its own session: a JWT signed
-with `ADMIN_SESSION_SECRET`, kept in an `HttpOnly` cookie. It lasts 30 days and
+with the admin session key, kept in an `HttpOnly` cookie. It lasts 30 days and
 is renewed on the first request after it is a day old, so a session used at
 least monthly never expires. Every request checks its signature, expiry, and
 the allowlist. Every private Nitro endpoint is defined with
 `defineAdminHandler`, which checks the session first. The browser's page guard
 is not server authorization.
 
+The deployed server reads the signing key and LinkPreview key from SSM
+Parameter Store using `ADMIN_SESSION_SECRET_PARAMETER` and
+`LINKPREVIEW_API_KEY_PARAMETER`. It caches each for 60 seconds. If a read
+fails, the request returns 503 and the next request retries.
+
 Sign out ends the session in that browser only. To end every session, rotate
-the secret as described in the
-[infra README](../infra/README.md#notes). In development, leave
+the signing key as described in the
+[infra README](../infra/README.md#secrets). In development, leave
 `ADMIN_SESSION_SECRET` unset to sign sessions with a random key that lasts
 until the dev server restarts. A production build has no such fallback and
 fails admin requests without the secret.
