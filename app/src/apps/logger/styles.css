@@ -272,7 +272,8 @@ html:has(.logger) {
 }
 
 .logger .cm-embed img,
-.logger .cm-embed.is-youtube iframe {
+.logger .cm-embed.is-youtube iframe,
+.logger .cm-embed.is-instagram iframe {
   display: block;
   max-width: 100%;
   border: 0;
@@ -344,6 +345,21 @@ html:has(.logger) {
    background transparent instead of white behind the rounded corners. */
 .logger .cm-embed.is-x iframe {
   color-scheme: light;
+}
+
+/* The frame is a light page, like X's; it sets its height once it reports
+   one, and until then the link stands in for it. */
+.logger .cm-embed.is-instagram iframe {
+  width: 540px;
+  color-scheme: light;
+}
+
+.logger .cm-embed.is-instagram iframe[height="0"] {
+  visibility: hidden;
+}
+
+.logger .cm-embed.is-instagram a {
+  color: var(--cyan);
 }
 
 .logger .cm-embed-missing {

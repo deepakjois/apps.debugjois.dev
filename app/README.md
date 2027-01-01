@@ -46,9 +46,11 @@ TanStack Router and Query, Vite, and Nitro. Run the commands below from `app/` u
   stays animated. The editor shows every `![[…]]` image from that
   folder. Images bypass Lambda's 6 MB payload limit: the browser uploads to a
   presigned S3 URL and the backend moves the file into Drive, and
-  `/api/admin/logger/images/<name>` redirects to a presigned copy. YouTube and
-  X links pasted on their own line become `![](url)` embeds, and a bare link
-  gets its page title.
+  `/api/admin/logger/images/<name>` redirects to a presigned copy. YouTube, X,
+  and Instagram post or Reel links pasted on their own line become `![](url)`
+  embeds, and a bare link gets its page title. An Instagram embed shows the
+  captioned post in a frame sized to its height, without loading Instagram's
+  scripts into the page, and shows a link to the post until the frame loads.
 
 - `/admin` is where the admin signs in with Google. Signed in, it shows the
   account, links to the pages that gain admin actions, and has the Sign out

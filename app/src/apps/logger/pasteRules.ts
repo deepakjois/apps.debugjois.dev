@@ -27,7 +27,8 @@ export type PastePlan =
 
 export type EmbedTarget =
   | { kind: "youtube"; id: string; start: number; vertical: boolean }
-  | { kind: "x"; id: string };
+  | { kind: "x"; id: string }
+  | { kind: "instagram"; permalink: string };
 
 // Decides how to handle a paste, or returns null to paste as usual.
 export function planPaste({
@@ -146,9 +147,9 @@ export function parseHttpUrl(text: string): URL | null {
   }
 }
 
-// The YouTube video or X post a URL points to, or null.
+// The YouTube video, X post or Instagram post a URL points to, or null.
 export function embedTarget(url: URL): EmbedTarget | null {
-  return youtubeVideo(url) ?? xPost(url);
+  return youtubeVideo(url) ?? xPost(url) ?? instagramPost(url);
 }
 
 function youtubeVideo(url: URL): EmbedTarget | null {
@@ -177,6 +178,14 @@ function xPost(url: URL): EmbedTarget | null {
   if (!/^(?:(?:www|mobile)\.)?(?:x|twitter)\.com$/.test(url.hostname)) return null;
   const match = /^\/(?:\w{1,15}|i\/web)\/status(?:es)?\/(\d+)(?:\/|$)/.exec(url.pathname);
   return match?.[1] ? { kind: "x", id: match[1] } : null;
+}
+
+// Instagram also shares links with the author's username before /p/ or /reel/.
+// Only the post path belongs in the frame, not the share or carousel parameters.
+function instagramPost(url: URL): EmbedTarget | null {
+  if (url.hostname !== "www.instagram.com" && url.hostname !== "instagram.com") return null;
+  const path = /^\/(?:[\w.]+\/)?((?:p|reel)\/[\w-]+)\/?$/.exec(url.pathname)?.[1];
+  return path ? { kind: "instagram", permalink: `https://www.instagram.com/${path}/` } : null;
 }
 
 // [label](url), keeping whitespace around the label outside the brackets.

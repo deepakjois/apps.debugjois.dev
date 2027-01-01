@@ -54,12 +54,38 @@ test("X and Twitter post links resolve to the post", () => {
   assert.equal(target("https://x.com/jack/statusx/20"), null);
 });
 
+test("Instagram post and Reel links resolve to the bare permalink", () => {
+  const post = (path: string) => ({
+    kind: "instagram",
+    permalink: `https://www.instagram.com/${path}/`,
+  });
+  assert.deepEqual(target("https://www.instagram.com/p/DUk0SS4k_U6/"), post("p/DUk0SS4k_U6"));
+  assert.deepEqual(
+    target("https://instagram.com/reel/DT0pujUjsM0?igsh=abc&img_index=2"),
+    post("reel/DT0pujUjsM0"),
+  );
+  assert.deepEqual(
+    target("https://www.instagram.com/some.user/p/DUk0SS4k_U6/"),
+    post("p/DUk0SS4k_U6"),
+  );
+  assert.equal(target("https://www.instagram.com/some.user/"), null);
+  assert.equal(target("https://www.instagram.com/p/DUk0SS4k_U6/liked_by/"), null);
+  assert.equal(target("https://instagram.com.evil.example/p/DUk0SS4k_U6/"), null);
+});
+
 test("a video or post on its own line becomes ![](url), as pasted", () => {
   const url = "https://youtu.be/dQw4w9WgXcQ?t=42";
   assert.deepEqual(plan(` ${url}\n`), { kind: "block", text: `![](${url})` });
   assert.deepEqual(plan("https://x.com/jack/status/20"), {
     kind: "block",
     text: "![](https://x.com/jack/status/20)",
+  });
+  const reel = "https://www.instagram.com/reel/DT0pujUjsM0/?igsh=abc";
+  assert.deepEqual(plan(reel), { kind: "block", text: `![](${reel})` });
+  assert.deepEqual(plan(reel, { lineAfter: " is great" }), {
+    kind: "inline",
+    text: `[](${reel})`,
+    titleUrl: reel,
   });
   // Mid-line, or over a selection, it is a link.
   assert.deepEqual(plan(url, { lineBefore: "Watch " }), {

@@ -1,5 +1,5 @@
-// Shows ![[name]] as the image it names, and ![](url) as the YouTube video or
-// X post it links. On a line of its own, the embed replaces the line until the
+// Shows ![[name]] as the image it names, and ![](url) as the YouTube video, X
+// post or Instagram post it links. On a line of its own, the embed replaces the line until the
 // cursor moves onto it, as in Obsidian; then the Markdown shows above the
 // embed.
 import { syntaxTree } from "@codemirror/language";
@@ -52,14 +52,32 @@ function loaded(image: HTMLImageElement): Promise<void> {
   });
 }
 
+// Instagram's frame posts its height as {"type":"MEASURE","details":{"height":…}}.
+// Reading it sizes the frame without running Instagram's embed.js here.
+function instagramHeight(data: unknown): number | null {
+  try {
+    const message: unknown = typeof data === "string" ? JSON.parse(data) : null;
+    if (typeof message !== "object" || message === null) return null;
+    const { type, details } = message as { type?: unknown; details?: { height?: unknown } };
+    const height = details?.height;
+    return type === "MEASURE" && Number.isInteger(height) && Number(height) > 0
+      ? Math.min(Number(height), 10000)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 const missing: Record<Target["kind"], string> = {
   image: "Image not found",
   youtube: "Couldn't load this video",
   x: "Couldn't load this post",
+  instagram: "Couldn't load this post",
 };
 
-// Fills `box` with the embed, or throws to show `missing` instead.
-async function render(target: Target, box: HTMLElement): Promise<void> {
+// Fills `box` with the embed, or throws to show `missing` instead. `signal`
+// aborts when the embed leaves the editor.
+async function render(target: Target, box: HTMLElement, signal: AbortSignal): Promise<void> {
   switch (target.kind) {
     case "image": {
       const image = box.appendChild(document.createElement("img"));
@@ -84,11 +102,39 @@ async function render(target: Target, box: HTMLElement): Promise<void> {
       const twttr = await loadXWidgets();
       const post = await twttr.widgets.createTweet(target.id, box, { theme: "dark", dnt: true });
       if (!post) throw new Error("missing");
+      return;
+    }
+    case "instagram": {
+      // The link stays until the frame reports its height, so a blocked frame
+      // still leaves a way to the post.
+      const link = box.appendChild(document.createElement("a"));
+      link.href = target.permalink;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "View post on Instagram";
+      const frame = box.appendChild(document.createElement("iframe"));
+      frame.title = "Instagram post";
+      frame.height = "0";
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = "no-referrer";
+      frame.src = `${target.permalink}embed/captioned/?cr=1&v=14`;
+      window.addEventListener(
+        "message",
+        (event) => {
+          if (event.origin !== "https://www.instagram.com") return;
+          if (event.source !== frame.contentWindow) return;
+          const height = instagramHeight(event.data);
+          if (!height) return;
+          frame.height = String(height);
+          link.remove();
+        },
+        { signal },
+      );
     }
   }
 }
 
-type EmbedElement = HTMLDivElement & { observer?: ResizeObserver };
+type EmbedElement = HTMLDivElement & { observer?: ResizeObserver; removed?: AbortController };
 
 class EmbedWidget extends WidgetType {
   constructor(
@@ -114,7 +160,8 @@ class EmbedWidget extends WidgetType {
       view.requestMeasure();
     });
     outer.observer.observe(box);
-    render(this.target, box).catch(() => {
+    outer.removed = new AbortController();
+    render(this.target, box, outer.removed.signal).catch(() => {
       box.replaceChildren(missing[this.target.kind]);
       box.className = "cm-embed-missing";
     });
@@ -123,6 +170,7 @@ class EmbedWidget extends WidgetType {
 
   override destroy(outer: EmbedElement) {
     outer.observer?.disconnect();
+    outer.removed?.abort();
     const image = outer.querySelector("img");
     if (image?.src.startsWith("blob:")) URL.revokeObjectURL(image.src);
   }
