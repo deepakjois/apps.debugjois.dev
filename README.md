@@ -1,3 +1,9 @@
+> [!WARNING]
+>
+> # This site has moved to [deepakjois/debugjois-dev-platform](https://github.com/deepakjois/debugjois-dev-platform)
+>
+> This repository is archived. Make all future changes in the new repository.
+
 # apps.debugjois.dev
 
 Frontend, Go backend, and AWS infrastructure for `apps.debugjois.dev`.
